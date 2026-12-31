@@ -1,6 +1,6 @@
 # PALORACING
 
-Cordolo: gioco di corse 3D che si gioca nel browser e si installa come app.
+Gioco di corse 3D che si gioca nel browser e si installa come app.
 
 Gioca: https://palo29.github.io/PALORACING/
 
