@@ -82,6 +82,7 @@ details{font-size:13px;opacity:.8}
 .mid small,#aidlamp{font-size:9px;letter-spacing:1px;opacity:.6}
 .ped{width:8px;height:52px;background:#ffffff1c;border-radius:3px;display:flex;align-items:flex-end;overflow:hidden}
 .ped i{display:block;width:100%}#thr{background:#30d158}#brk{background:#ff453a}
+#aidlamp{display:block;margin-top:2px;opacity:.9}
 #steerbar{position:relative;height:5px;background:#ffffff1c;border-radius:3px}
 #wheelpos{position:absolute;top:-2px;width:8px;height:9px;margin-left:-4px;background:#fff;border-radius:2px}
 #touch .top{top:150px;font-size:20px}
@@ -112,39 +113,10 @@ details{padding:12px 0 20px}
 @media(orientation:landscape){#menu{padding:14px 12px 0 44vw;background:linear-gradient(90deg,#0000 34vw,#0b0e16e6 46vw,#0b0e16 100%)}h1{right:auto;left:3vw;font-size:min(46px,5.5vw)}#grid{grid-template-columns:1fr}}
 @media(pointer:coarse){#cluster{padding:5px 8px;width:180px}#gear{font-size:38px;width:34px}#spd{font-size:28px;width:64px}.ped{height:34px}.mid{margin:0}}
 @media(pointer:coarse) and (orientation:portrait){#dash{bottom:196px}#timing{top:150px;left:96px}#big{top:38%}}
-/* stile arcade */
-#rush,#vig{position:fixed;inset:0;pointer-events:none}
-#rush{opacity:0;background:repeating-conic-gradient(from 0deg at 50% 46%,#fff0 0 3deg,#cfefff66 3.4deg,#fff0 3.9deg 9deg);-webkit-mask:radial-gradient(circle at 50% 46%,#0000 28%,#000 75%);mask:radial-gradient(circle at 50% 46%,#0000 28%,#000 75%)}
-#vig{background:radial-gradient(ellipse at 50% 45%,#0000 55%,#00061a99)}
-#pos{top:6px;left:14px;font-size:26px;font-weight:900;font-style:italic;line-height:1;text-shadow:2px 2px 0 #000c}
-#pos b{font-size:58px;color:#ffd000}
-#pos small{display:block;font-size:10px;letter-spacing:2px;color:#00e5ff}
-#tower{top:84px;font-style:italic;font-weight:700}
-#tower div{transform:skewX(-10deg);background:#06122ccc}
-#tower .me{background:linear-gradient(90deg,#ff2d78,#ff7a00)}
-#timing{background:linear-gradient(90deg,#06122c00,#06122ce0,#06122c00);border:0;border-bottom:3px solid #00e5ff;font-style:italic;font-weight:800;padding:4px 28px}
-#timing .t{font-size:32px;text-shadow:2px 2px 0 #000}
-#map{background:#06122c99;border:2px solid #00e5ff88;border-radius:50%}
-#cluster{background:none;border:0;width:230px;text-shadow:2px 2px 0 #000c}
-#leds{gap:2px;transform:skewX(-24deg)}
-#leds i{width:12px;height:12px;border-radius:1px;background:#06122c99}
-#leds .g{background:#00e5ff}#leds .r{background:#ffd000}#leds .b{background:#ff2d78;box-shadow:0 0 9px #ff2d78}
-#spd{font-size:54px;font-weight:900;font-style:italic;width:120px}
-#gear{font-size:36px;color:#00e5ff}
-.ped,#steerbar,#aidlamp,#tele{display:none}
-.mid{justify-content:center;gap:8px}
-.mid small{opacity:1;color:#00e5ff;font-weight:800;font-style:italic}
-#big{font-style:italic;color:#ffd000;text-shadow:4px 4px 0 #ff2d78}
-#touch button{background:#06122c66;border:2px solid #00e5ffaa;box-shadow:0 0 12px #00e5ff55,inset 0 0 14px #00e5ff33}
-#touch [data-k=ArrowUp]{border-color:#3dff8a}#touch [data-k=ArrowDown]{border-color:#ff2d78}
-@media(max-height:500px){#tower{display:none}#pos b{font-size:44px}#spd{font-size:40px;width:90px}#gear{font-size:28px}#leds i{width:9px;height:9px}}
-@media(orientation:portrait) and (pointer:coarse){#tower{display:none}}
 </style>
 </head>
 <body>
 <div id="hud" class="hide">
-  <div id="rush"></div><div id="vig"></div>
-  <div id="pos" class="p"></div>
   <div id="tower" class="p"></div>
   <div id="timing" class="p"></div>
   <canvas id="map" width="260" height="260"></canvas>
@@ -287,7 +259,9 @@ async function startTilt() {
 
 const renderer = new THREE.WebGLRenderer({antialias:!matchMedia('(pointer:coarse)').matches, powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
-// niente ombre calcolate: sotto le auto basta una macchia scura, che costa quasi zero
+// ombre vere solo per auto e traguardo; se il telefono non regge si spengono da sole
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+let lowQuality = false;
 renderer.outputEncoding = THREE.sRGBEncoding;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = .75;
@@ -301,8 +275,7 @@ addEventListener('orientationchange', () => { setTimeout(settle, 100); setTimeou
 
 let scene, path, cars = [], me, state = 'menu', clock = 0, camMode = 0;
 
-// colori più carichi, stile arcade
-const col = c => new THREE.Color(c).offsetHSL(0, .14, 0).convertSRGBToLinear();
+const col = c => new THREE.Color(c).convertSRGBToLinear();
 // la vernice riflette (costosa); tutto il resto usa il materiale semplice
 const mat = (c, rough = .8, metal = 0) => metal || rough < .5 ? new THREE.MeshStandardMaterial({color:col(c), roughness:rough, metalness:metal}) : new THREE.MeshLambertMaterial({color:col(c)});
 function box(parent, w, h, d, c, x, y, z) {
@@ -408,7 +381,7 @@ function buildTrack(t) {
   sky = skyDome(t.top, t.sky, 1500, t.night); scene.add(sky);
   scene.add(new THREE.HemisphereLight(0xcfe4ff, 0x55603a, t.night ? 1 : .8));
   sun = new THREE.DirectionalLight(col(t.sun), t.night ? 1.3 : 2.2);
-  sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -.0006;
+  sun.castShadow = !lowQuality; sun.shadow.mapSize.set(1024, 1024); sun.shadow.bias = -.0006;
   Object.assign(sun.shadow.camera, {left:-55, right:55, top:55, bottom:-55, near:1, far:200});
   sun.position.set(40, 70, 25); scene.add(sun, sun.target);
 
@@ -446,7 +419,7 @@ function buildTrack(t) {
   function instances(geo, material, list, set) {
     const m = new THREE.InstancedMesh(geo, material, list.length);
     list.forEach((e, i) => { o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1); const c = set(e, o); o.updateMatrix(); m.setMatrixAt(i, o.matrix); if (c !== undefined) m.setColorAt(i, col(c)); });
-    m.castShadow = true; m.receiveShadow = true; scene.add(m); return m;
+    m.receiveShadow = true; scene.add(m); return m;
   }
   // guard-rail e pile di gomme
   const rail = [];
@@ -499,14 +472,6 @@ function buildTrack(t) {
   head = null;
   if (t.night) { head = new THREE.SpotLight(0xfff2d0, 3, 110, .5, .6, 1); scene.add(head, head.target); }
   buildCockpit();
-
-  // archi luminosi lungo il giro
-  for (let k = 1; k < 7; k++) {
-    const p = path[Math.floor(k * N / 7)], a = new THREE.Group(), neon = new THREE.MeshBasicMaterial({color:[0x00e5ff, 0xff2d78, 0xffd000][k % 3]});
-    for (const x of [-10, 10]) box(a, .5, 7.5, .5, neon, x, 3.75, 0);
-    box(a, 20.5, .8, .4, neon, 0, 7.5, 0);
-    a.position.set(p.x, 0, p.z); a.rotation.y = p.h; scene.add(a);
-  }
 
   // montagne
   peaks = new THREE.Group(); scene.add(peaks);
@@ -578,6 +543,10 @@ function effects(dt) {
       p.position.set(x, .5, z); p.life = 1; p.material.color.set(dusty ? 0xb99a6b : 0xdddddd);
     }
   });
+  if (smokeT > .035) for (const c of cars) if (c.dmg > .45 && Math.random() < c.dmg * .5) {
+    const p = smoke[smokeN++ % smoke.length];
+    p.position.set(c.x + Math.sin(c.h) * 1.6, 1.1, c.z + Math.cos(c.h) * 1.6); p.life = .9; p.material.color.set(c.dmg > .75 ? 0x222222 : 0x777777);
+  }
   smokeT = smokeT > .035 ? 0 : smokeT + dt;
   for (const p of smoke) {
     p.life -= dt * 1.1; p.visible = p.life > 0;
@@ -661,7 +630,7 @@ function merge(group) {
 
 const blobTex = canvasTex(64, g => {
   const r = g.createRadialGradient(32, 32, 8, 32, 32, 32);
-  r.addColorStop(0, 'rgba(0,0,0,.75)'); r.addColorStop(1, 'rgba(0,0,0,0)');
+  r.addColorStop(0, 'rgba(0,0,0,.45)'); r.addColorStop(1, 'rgba(0,0,0,0)');
   g.fillStyle = r; g.fillRect(0, 0, 64, 64);
 });
 
@@ -745,6 +714,7 @@ function carMesh(color, spec) {
     if (q.bed) { for (const x of [-.93, .93]) bx(.11, .3, 1.75, paint, x, 1.5, -1.5); bx(1.95, .3, .1, paint, 0, 1.5, zr + .06); bx(1.75, .04, 1.7, black, 0, 1.37, -1.5); bx(1.8, .1, .12, alu, 0, 2.02, -.62); }
   }
   merge(body);
+  for (const m of body.children) m.castShadow = true;
 
   // ruote: gomma arrotondata, cerchio a dieci razze e pinza rossa
   const tyreG = new THREE.LatheGeometry([[R * .66, -.17], [R * .9, -.175], [R, -.11], [R, .11], [R * .9, .175], [R * .66, .17]].map(p => new THREE.Vector2(...p)), 24);
@@ -758,6 +728,7 @@ function carMesh(color, spec) {
     for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5, sp = add(new THREE.BoxGeometry(.035, R * .6, .032), alu, x * .15, a); sp.position.y = Math.cos(a) * R * .34; sp.position.z = Math.sin(a) * R * .34; }
     add(new THREE.CylinderGeometry(.075, .075, .06, 10).rotateZ(Math.PI / 2), alu, x * .165);
     merge(tyre);
+    for (const m of tyre.children) m.castShadow = true;
     const clip = new THREE.Mesh(new THREE.BoxGeometry(.04, R * .42, R * .2), caliper); clip.position.set(x * .1, .04, -R * .4);
     w.add(tyre, clip); w.position.set(x * track, R, z); w.tyre = tyre; tip.add(w); return w;
   });
@@ -769,7 +740,7 @@ function newCar(spec, slot, isMe, color = spec.color) {
   // griglia di partenza dietro il traguardo
   const i = N - 6 - slot * 4, p = path[i], lat = slot % 2 ? -3 : 3;
   return {spec, isMe, ...carMesh(color, spec), i, lat, lap:-1, half:true, x:p.x + p.nx * lat, z:p.z + p.nz * lat, h:p.h,
-    vx:0, vy:0, r:0, ax:0, ay:0, roll:0, rollV:0, crash:0, trail:[], steer:0, gear:1, rpm:1000, shift:0, slip:0, spin:0, lapStart:0, last:0, best:0, done:0, v:0};
+    vx:0, vy:0, r:0, ax:0, ay:0, roll:0, rollV:0, crash:0, trail:[], steer:0, gear:1, rpm:1000, shift:0, slip:0, spin:0, lapStart:0, last:0, best:0, done:0, v:0, dmg:0, temp:55, wear:0, pull:0, draft:false, hit:0};
 }
 
 function progress(c, i) {
@@ -827,15 +798,19 @@ function drive(c, dt, inp) {
     }
   }
   c.shift = Math.max(0, c.shift - dt);
-  const g = Math.abs(c.gear), k = s.k || 1, top = (TOPS[g] || 17) * k;
+  const g = Math.abs(c.gear), k = s.k || 1, top = (TOPS[g] || 17) * k * (1 - .25 * c.dmg);
   c.rpm = clamp(Math.abs(c.vx) / top * 8000, 1000 + gas * 1500, 8200);
 
   // potenza costante, limitata dalla coppia nelle marce basse
   let power = 0;
   if (gas && !c.shift && Math.abs(c.vx) < top) power = gas * Math.min(s.hp * 735 * .9 / Math.max(speed, 8), s.m * launch(s) * 3 / (g + 2)) * Math.sign(c.gear);
   else if (manual && Math.abs(c.vx) > top) power = -Math.sign(c.vx) * s.m * 5;
+  else if (!gas && c.gear > 0 && c.vx > 3) power = -s.m * .7; // freno motore
+  if (power * c.gear > 0) power *= 1 - .45 * c.dmg;
+  // gomme fredde o surriscaldate tengono meno; consumandosi ancora meno
+  const tyreGrip = (c.temp < 70 ? 1 - (70 - c.temp) * .0022 : c.temp > 105 ? Math.max(.82, 1 - (c.temp - 105) * .003) : 1) * (1 - c.wear * .15);
 
-  const target = inp.steer * .55 * SENS[sens] / (aids ? 1 + speed / 19 : 1);
+  const target = inp.steer * .55 * SENS[sens] / (aids ? 1 + speed / 19 : 1) + c.pull * clamp(speed / 10, 0, 1);
   const rate = (aids ? 1.8 : 1.1) * SENS[sens];
   c.steer += clamp(target - c.steer, -rate * dt, rate * dt);
 
@@ -847,7 +822,7 @@ function drive(c, dt, inp) {
     const front = x > 0, yw = y * s.t / 2;
     const Fz = Math.max(0, stat + down / 4 + (front ? -dLong : dLong) - y * dLat);
     // più una gomma è carica, meno rende in proporzione
-    const mu = s.mu * (off ? s.off || .5 : 1) * path.grip * clamp(1 - .1 * (Fz / stat - 1), .75, 1.12), max = mu * Fz;
+    const mu = s.mu * (off ? s.off || .5 : 1) * path.grip * tyreGrip * clamp(1 - .1 * (Fz / stat - 1), .75, 1.12), max = mu * Fz;
     const d = front ? c.steer : 0, cd = Math.cos(d), sd = Math.sin(d);
     const u = c.vx - c.r * yw, v = c.vy + c.r * x;
     const long = u * cd + v * sd, side = v * cd - u * sd;
@@ -865,8 +840,11 @@ function drive(c, dt, inp) {
     slip = Math.max(slip, Math.abs(al));
     (c.tyres ||= [])[(front ? 0 : 2) + (y < 0 ? 1 : 0)] = {load:Fz / stat, slide:Math.min(1, Math.abs(al) / .22 + (Math.abs(fx) > max * .84 ? .6 : 0))};
   }
-  const drag = s.cd * c.vx * Math.abs(c.vx) + (off ? 90 : 12) * c.vx;
+  const drag = s.cd * (c.draft ? .6 : 1) * c.vx * Math.abs(c.vx) + (off ? 90 : 12) * c.vx;
   const ax = (Fx - drag) / s.m, ay = Fy / s.m;
+  const slide = (c.tyres || []).reduce((n, t) => n + t.slide / 4, 0);
+  c.temp += (speed * (.03 + slide * .22 + brake * .14) - (c.temp - 25) * .07) * dt;
+  c.wear = Math.min(1, c.wear + slide * speed * dt * .00003);
   // le sospensioni trasferiscono il peso con un piccolo ritardo
   c.ax += (ax - c.ax) * Math.min(1, dt * 10); c.ay += (ay - c.ay) * Math.min(1, dt * 10);
   c.vx += (ax + c.vy * c.r) * dt;
@@ -904,6 +882,7 @@ function drive(c, dt, inp) {
 
 function crash(c, side, rate) {
   if (c.crash) return;
+  c.dmg = Math.min(1, c.dmg + .3);
   c.crash = 1e-3; c.rollV = side * clamp(rate, 2.5, 9);
   c.roll = c.roll || side * .1;
 }
@@ -939,6 +918,7 @@ function move(c, dt) {
     const vn = wx * p.nx + wz * p.nz;
     if (vn * over > 0) {
       wx -= p.nx * vn * 1.3; wz -= p.nz * vn * 1.3;
+      if (Math.abs(vn) > 5) damage(c, (Math.abs(vn) - 5) * .022, p.nx * Math.sign(over), p.nz * Math.sign(over));
       if (Math.abs(vn) > 17) crash(c, Math.random() < .5 ? -1 : 1, Math.abs(vn) * .35);
       const dh = Math.atan2(Math.sin(p.h - c.h), Math.cos(p.h - c.h));
       if (Math.abs(dh) < 2) c.h += dh * .15;
@@ -951,7 +931,7 @@ function move(c, dt) {
 // avversari: seguono la pista con velocità limitata da curve e frenate
 function ai(c, dt) {
   const skill = [.64, .76, .88][diff] - c.n * .015, mu = Math.min(c.spec.mu * skill * path.grip, .85 * c.spec.t / 2 / c.spec.h), ds = path.ds;
-  let vmax = c.done ? 30 : TOPS[6] * (c.spec.k || 1) * (.85 + skill * .1);
+  let vmax = c.done ? 30 : TOPS[6] * (c.spec.k || 1) * (.85 + skill * .1) * (c.draft ? 1.05 : 1) * (1 - .25 * c.dmg);
   for (let k = 0; k < 130; k++) {
     const K = Math.abs(path[(c.i + k) % N].k);
     const v2 = K * 1000 > c.spec.df * mu / c.spec.m * 1000 ? mu * 9.81 / (K - mu * c.spec.df / c.spec.m) : 1e4;
@@ -979,11 +959,46 @@ function ai(c, dt) {
   c.i = i;
 }
 
+// scia: un'auto poco davanti e sulla stessa linea taglia l'aria
+function slipstream() {
+  for (const c of cars) {
+    const sn = Math.sin(c.h), cs = Math.cos(c.h);
+    c.draft = Math.abs(c.v) > 25 && cars.some(o => {
+      const dx = o.x - c.x, dz = o.z - c.z, ahead = dx * sn + dz * cs;
+      return o !== c && ahead > 4 && ahead < 28 && Math.abs(dx * cs - dz * sn) < 2.2;
+    });
+  }
+}
+
+// l'urto ammacca davvero la carrozzeria dal lato colpito. (dx, dz) = direzione dell'urto
+function damage(c, amount, dx, dz) {
+  if (c.remote || clock - c.hit < .4) return;
+  c.hit = clock; c.dmg = Math.min(1, c.dmg + amount);
+  const side = dx * Math.cos(c.h) - dz * Math.sin(c.h), fwd = dx * Math.sin(c.h) + dz * Math.cos(c.h);
+  if (Math.abs(side) > .4) c.pull = clamp(c.pull - side * amount * .06, -.025, .025); // sterzo storto
+  const px = clamp(side * 2, -1.05, 1.05), pz = clamp(fwd * 3, -2.3, 2.3), depth = Math.min(.35, amount * 1.6);
+  for (const m of c.body.children) {
+    const P = m.geometry.attributes.position;
+    for (let i = 0; i < P.count; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), d = Math.hypot(x - px, z - pz);
+      if (d > 1.2) continue;
+      // il "rumore" dipende dalla posizione, così i vertici in comune restano uniti
+      const push = depth * (1 - d / 1.2) * (.7 + .6 * Math.sin(x * 37 + y * 19 + z * 53));
+      P.setXYZ(i, x - x * push * .5, y - push * .25, z - Math.sign(z) * push * .5);
+    }
+    P.needsUpdate = true; m.geometry.computeVertexNormals();
+  }
+  if (c.isMe) bang(amount);
+}
+const velocity = c => c.isMe || c.remote ? [Math.sin(c.h) * c.vx + Math.cos(c.h) * c.vy, Math.cos(c.h) * c.vx - Math.sin(c.h) * c.vy] : [Math.sin(c.h) * c.v, Math.cos(c.h) * c.v];
+
 function collide() {
   for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
     const A = cars[a], B = cars[b], dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
     if (d >= 2.4 || !d) continue;
     const nx = dx / d, nz = dz / d, push = (2.4 - d) / 2;
+    const va = velocity(A), vb = velocity(B), closing = (va[0] - vb[0]) * nx + (va[1] - vb[1]) * nz;
+    if (closing > 3) { damage(A, (closing - 3) * .018, nx, nz); damage(B, (closing - 3) * .018, -nx, -nz); }
     for (const [c, s] of [[A, -1], [B, 1]]) {
       c.x += nx * push * s; c.z += nz * push * s;
       if (c.remote) continue;
@@ -995,30 +1010,60 @@ function collide() {
   }
 }
 
+// cilindri e "voce" di ogni auto, nello stesso ordine di CARS
+const VOICE = [[6, 1], [8, 1], [6, 1.5], [6, .8], [4, 1.1], [8, .72], [4, 1.2], [12, 1.1], [4, .55]];
 let audio;
 function sound() {
   if (!audio) {
     const ctx = new (window.AudioContext || window.webkitAudioContext)();
-    const out = ctx.createGain(), lp = ctx.createBiquadFilter();
-    lp.type = 'lowpass'; lp.connect(out); out.connect(ctx.destination); out.gain.value = 0;
-    const osc = ['sawtooth', 'square'].map(type => { const o = ctx.createOscillator(); o.type = type; o.connect(lp); o.start(); return o; });
+    const master = ctx.createDynamicsCompressor(); master.connect(ctx.destination);
+    const gain = (to, v = 0) => { const g = ctx.createGain(); g.gain.value = v; g.connect(to); return g; };
+    const filter = (type, f, to, q = 1) => { const n = ctx.createBiquadFilter(); n.type = type; n.frequency.value = f; n.Q.value = q; n.connect(to); return n; };
+    const osc = (type, to) => { const o = ctx.createOscillator(); o.type = type; o.connect(to); o.start(); return o; };
     const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate), d = buf.getChannelData(0);
     for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-    const noise = ctx.createBufferSource(), band = ctx.createBiquadFilter(), skid = ctx.createGain();
-    noise.buffer = buf; noise.loop = true; band.type = 'bandpass'; band.frequency.value = 900; band.Q.value = 6; skid.gain.value = 0;
-    noise.connect(band); band.connect(skid); skid.connect(ctx.destination); noise.start();
-    audio = {ctx, out, lp, osc, skid};
+    const noise = to => { const n = ctx.createBufferSource(); n.buffer = buf; n.loop = true; n.connect(to); n.start(); return n; };
+    // motore: tre armoniche distorte (come gli scarichi) e poi filtrate
+    const engine = gain(master), low = filter('lowpass', 900, engine, 2), shape = ctx.createWaveShaper();
+    shape.curve = Float32Array.from({length:256}, (_, i) => Math.tanh((i / 128 - 1) * 2.5)); shape.connect(low);
+    const parts = [['sawtooth', 1, .55], ['square', .5, .4], ['sawtooth', 2.01, .18]].map(([type, mult, v]) => ({o:osc(type, gain(shape, v)), mult}));
+    const intake = gain(master), intakeF = filter('bandpass', 800, intake, 3); noise(intakeF);
+    const wind = gain(master); noise(filter('lowpass', 550, wind));
+    const skid = gain(master); noise(filter('bandpass', 950, skid, 7));
+    const kerb = gain(master); const rumble = osc('square', filter('lowpass', 180, kerb));
+    const other = gain(master), otherOsc = osc('sawtooth', filter('lowpass', 700, other));
+    audio = {ctx, buf, master, engine, low, parts, intake, intakeF, wind, skid, kerb, rumble, other, otherOsc, gas:0};
   }
   audio.ctx.resume();
 }
+// botto: rumore breve che si spegne
+function bang(power, pitch = 500) {
+  if (!audio) return;
+  const {ctx} = audio, n = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain(), t = ctx.currentTime;
+  n.buffer = audio.buf; f.type = 'lowpass'; f.frequency.value = pitch;
+  g.gain.setValueAtTime(Math.min(1, .15 + power * 2.5), t); g.gain.exponentialRampToValueAtTime(.001, t + .12 + power * .8);
+  n.connect(f); f.connect(g); g.connect(audio.master); n.start(t, Math.random() * .3); n.stop(t + 1);
+}
 function updateSound(gas) {
   if (!audio) return;
-  const t = audio.ctx.currentTime, on = state !== 'menu', f = me ? me.rpm / 60 * 1.5 : 30;
-  audio.osc[0].frequency.setTargetAtTime(f, t, .03);
-  audio.osc[1].frequency.setTargetAtTime(f * .503, t, .03);
-  audio.lp.frequency.setTargetAtTime(300 + f * 4 + gas * 900, t, .05);
-  audio.out.gain.setTargetAtTime(on ? .04 + gas * .05 : 0, t, .05);
-  audio.skid.gain.setTargetAtTime(on && me.slip > .14 ? Math.min(.25, me.slip - .1) : 0, t, .05);
+  const a = audio, t = a.ctx.currentTime, on = state !== 'menu' && me, set = (p, v, k = .04) => p.setTargetAtTime(v, t, k);
+  if (!on) { for (const g of [a.engine, a.intake, a.wind, a.skid, a.kerb, a.other]) set(g.gain, 0); return; }
+  const [cyl, tone] = VOICE[carI], f = me.rpm / 60 * cyl / 2 * tone, speed = Math.abs(me.vx);
+  for (const p of a.parts) set(p.o.frequency, f * p.mult, .025);
+  set(a.low.frequency, 250 + f * 3 + gas * 1800);
+  set(a.engine.gain, me.shift > 0 ? .03 : .07 + gas * .11 + me.rpm / 90000, .03); // il cambio "stacca"
+  set(a.intakeF.frequency, 400 + f * 3); set(a.intake.gain, gas * me.rpm / 8200 * .09);
+  set(a.wind.gain, Math.min(.3, speed * speed / 22000));
+  set(a.skid.gain, me.slip > .12 && !me.crash ? Math.min(.35, (me.slip - .08) * 1.3) : 0);
+  set(a.kerb.gain, Math.abs(me.lat) > HALF - .4 && speed > 4 ? (Math.abs(me.lat) < HALF + 1.6 ? .3 : .12) : 0); a.rumble.frequency.value = 12 + speed * 1.3;
+  // scoppiettii in rilascio
+  if (a.gas && !gas && me.rpm > 5500) for (let i = 0; i < 3; i++) setTimeout(() => bang(.02, 900), 60 + i * 90 + Math.random() * 60);
+  a.gas = gas;
+  // l'avversario più vicino si sente passare
+  let near = null, nd = 40;
+  for (const c of cars) if (c !== me) { const d = Math.hypot(c.x - me.x, c.z - me.z); if (d < nd) { nd = d; near = c; } }
+  if (near) set(a.otherOsc.frequency, (60 + Math.abs(near.v) * 3.4) * tone, .08);
+  set(a.other.gain, near ? .12 * (1 - nd / 40) : 0, .1);
 }
 
 const fmt = t => t ? `${t / 60 | 0}:${(t % 60).toFixed(2).padStart(5, '0')}` : '–';
@@ -1306,7 +1351,7 @@ function netGrid() {
   me = cars.find(c => c.isMe);
 }
 
-const FIELDS = ['x', 'z', 'h', 'vx', 'vy', 'r', 'roll', 'steer', 'ax', 'ay', 'i', 'lap', 'done', 'lat'];
+const FIELDS = ['x', 'z', 'h', 'vx', 'vy', 'r', 'roll', 'steer', 'ax', 'ay', 'i', 'lap', 'done', 'lat', 'dmg'];
 function netSend() {
   if (!net?.racing || !me) return;
   const msg = {t:'s', id:net.id};
@@ -1319,7 +1364,7 @@ function netState(d) {
   const v = {}; for (const k of FIELDS) v[k] = num(d[k]);
   v.i = clamp(Math.round(v.i), 0, N - 1);
   c.to = v;
-  Object.assign(c, {i:v.i, lap:v.lap, done:v.done, lat:v.lat, roll:v.roll, steer:v.steer, ax:v.ax, ay:v.ay, vx:v.vx, v:v.vx});
+  Object.assign(c, {i:v.i, lap:v.lap, done:v.done, lat:v.lat, dmg:v.dmg, roll:v.roll, steer:v.steer, ax:v.ax, ay:v.ay, vx:v.vx, v:v.vx});
   if (state === 'menu' && net.results) showResults();
 }
 // fra un messaggio e l'altro l'auto continua con la sua velocità, senza scatti
@@ -1382,8 +1427,7 @@ function render(dt) {
   cam.lookAt(me.x + sn * look, camMode < 2 && matchMedia('(pointer:coarse)').matches ? 0 : 1.1, me.z + cs * look); // sul telefono l'auto sta più in alto, sopra gli strumenti
   sun.position.set(me.x + 40, 70, me.z + 25); sun.target.position.set(me.x, 0, me.z);
   sky.position.copy(cam.position); peaks.position.set(cam.position.x, 0, cam.position.z);
-  cam.fov = 64 + Math.min(20, Math.abs(me.vx) * .28);
-  $('rush').style.opacity = clamp((Math.abs(me.vx) - 28) / 45, 0, .85);
+  cam.fov = 62 + Math.min(12, Math.abs(me.vx) * .16);
   if (camMode < 2 && me.vx > 50) { cam.position.x += (Math.random() - .5) * .06; cam.position.y += (Math.random() - .5) * .05; } cam.updateProjectionMatrix();
   renderer.render(scene, cam);
 }
@@ -1419,7 +1463,6 @@ function hud() {
     (delta === null ? '' : `<div class="d ${delta > 0 ? 'bad' : 'good'}">${delta > 0 ? '+' : ''}${delta.toFixed(2)}</div>`) +
     `<small>ULTIMO ${fmt(me.last)} · RECORD ${fmt(mode === 3 ? 0 : record())}</small>`;
   $('tower').innerHTML = cars.length > 1 ? tower() : '';
-  $('pos').innerHTML = cars.length > 1 ? `<b>${rank()}</b>/${cars.length}<small>POSIZIONE</small>` : '';
 
   $('spd').textContent = Math.round(Math.abs(me.vx) * 3.6);
   $('gear').textContent = me.gear < 0 ? 'R' : me.gear;
@@ -1428,7 +1471,7 @@ function hud() {
   $('thr').style.height = (keys.ArrowUp || keys.KeyW ? 100 : 0) + '%';
   $('brk').style.height = (keys.ArrowDown || keys.KeyS ? 100 : 0) + '%';
   $('wheelpos').style.left = 50 - me.steer / .55 * 50 + '%';
-  $('aidlamp').textContent = aids ? 'ABS · TC' : manual ? 'MANUALE' : 'AIUTI OFF';
+  $('aidlamp').innerHTML = `GOMME ${Math.round(me.temp)}° · DANNI ${Math.round(me.dmg * 100)}%` + (me.draft ? ' · <b style="color:#30d158">SCIA</b>' : '') + (aids ? ' · ABS' : '');
 
   // gomme: verde tiene, rosso scivola; il pallino è la forza G
   tele.clearRect(0, 0, 200, 200);
@@ -1443,11 +1486,16 @@ function hud() {
   drawMap();
 }
 
-let prev = performance.now(), acc = 0, hudT = 0, netT = 0, menuT = 0;
+let prev = performance.now(), acc = 0, hudT = 0, netT = 0, menuT = 0, frames = 0, slowT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - prev) / 1000); prev = now;
   const inp = input();
+  // sotto i 35 fotogrammi al secondo per qualche secondo: via le ombre
+  if (state === 'race' && !lowQuality) {
+    frames++; slowT += dt;
+    if (slowT > 4) { if (frames / slowT < 35) { lowQuality = true; sun.castShadow = false; } frames = slowT = 0; }
+  }
   if (state !== 'menu') {
     acc += dt;
     while (acc >= 1 / 120) { // passo fisso: stessa fisica su ogni schermo
@@ -1455,7 +1503,7 @@ function frame(now) {
       if (state === 'count') { if (clock >= 0) { state = 'race'; clock = 0; } else continue; }
       drive(me, 1 / 120, me.done ? {steer:0, gas:0, brake:1, hand:0} : inp);
       for (const c of cars) if (!c.isMe) (c.remote ? follow : ai)(c, 1 / 120);
-      collide();
+      slipstream(); collide();
     }
     if (state === 'race') rules(dt);
     if (net && (netT += dt) > .05) { netT = 0; netSend(); }
