@@ -82,7 +82,7 @@ details{font-size:13px;opacity:.8}
   <section><h2>4. Avversari</h2><div class="row" id="opts"></div></section>
   <section><h2>5. Aiuti alla guida</h2><div class="row" id="aids"></div></section>
   <section><h2>6. Cambio marce</h2><div class="row" id="box"></div></section>
-  <section><h2>7. Come sterzi</h2><div class="row" id="steer"></div></section>
+  <section><h2>7. Come sterzi</h2><div class="row" id="steer"></div><h2 style="margin-top:8px">Quanto gira lo sterzo</h2><div class="row" id="sens"></div></section>
   </div>
   <div id="msg" role="status"></div>
   <button id="go">▶ PARTI</button>
@@ -110,7 +110,8 @@ const TRACKS = [
   {name:'Tramonto Rosso', desc:'tecnica', sky:0xffb07a, top:0x4a4a8f, sun:0xffb066, grass:0xa57c46, run:0x8c6a48, rock:0x8a4f4a, leaf1:0x5c6a28, leaf2:0xb8641f, pts:[[0,-150],[140,-150],[220,-110],[190,-40],[90,-30],[80,40],[200,60],[230,140],[140,190],[40,120],[-40,190],[-150,200],[-220,130],[-130,70],[-120,0],[-230,-30],[-220,-130],[-110,-150]]}
 ];
 const LAPS = 3, N = 900, HALF = 7, WALL = 16;
-let carI = 0, trackI = 0, diff = 1, aids = 0, tilt = 0, manual = false, mode = 0;
+let carI = 0, trackI = 0, diff = 1, aids = 0, tilt = 0, manual = false, mode = 0, sens = 0;
+const SENS = [.5, .72, 1];
 // 0 gara, 1 contro il tempo, 2 eliminazione, 3 checkpoint
 let laps = LAPS, timer = 0, cpMax = 0, flash = '', flashT = 0;
 
@@ -132,6 +133,7 @@ choices('cars', CARS, () => carI, i => carI = i);
 choices('tracks', TRACKS, () => trackI, i => trackI = i);
 choices('opts', [{name:'Facile'},{name:'Normale'},{name:'Difficile'}], () => diff, i => diff = i);
 choices('aids', [{name:'Aiuti NO', desc:'si sbanda davvero'},{name:'Aiuti SÌ', desc:'più facile'}], () => aids, i => aids = i);
+choices('sens', [{name:'Morbido'},{name:'Medio'},{name:'Diretto'}], () => sens, i => sens = i);
 choices('box', [{name:'Cambio automatico'},{name:'Cambio manuale'}], () => +manual, i => manual = !!i);
 choices('steer', [{name:'Pulsanti'},{name:'Inclina il telefono'}], () => tilt, i => { tilt = i; if (i) startTilt(); else $('msg').textContent = ''; });
 
@@ -144,7 +146,7 @@ addEventListener('deviceorientation', e => {
   const q = (screen.orientation?.angle ?? window.orientation ?? 0) * Math.PI / 180;
   const sx = -Math.cos(b) * Math.sin(g) * Math.cos(q) - Math.sin(b) * Math.sin(q); // "su" nel riferimento dello schermo
   const a = Math.asin(clamp(sx, -1, 1));
-  tiltSteer = clamp(Math.sign(a) * Math.max(0, Math.abs(a) - .03) / .55, -1, 1);
+  tiltSteer = Math.sign(a) * clamp((Math.abs(a) - .04) / .75, 0, 1) ** 1.4;
 });
 async function startTilt() {
   const msg = $('msg'), no = () => {
@@ -549,8 +551,8 @@ function drive(c, dt, inp) {
   if (gas && !c.shift && Math.abs(c.vx) < top) power = gas * Math.min(s.hp * 735 * .9 / Math.max(speed, 8), s.m * 34 / (g + 2)) * Math.sign(c.gear);
   else if (manual && Math.abs(c.vx) > top) power = -Math.sign(c.vx) * s.m * 5;
 
-  const target = inp.steer * .55 / (aids ? 1 + speed / 19 : 1);
-  const rate = aids ? 1.8 : 1.1;
+  const target = inp.steer * .55 * SENS[sens] / (aids ? 1 + speed / 19 : 1);
+  const rate = (aids ? 1.8 : 1.1) * SENS[sens];
   c.steer += clamp(target - c.steer, -rate * dt, rate * dt);
 
   const down = s.df * speed * speed, stat = s.m * G / 4;
