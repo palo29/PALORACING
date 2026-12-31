@@ -6,4 +6,4 @@ Gioca: https://palo29.github.io/PALORACING/
 
 iPhone: apri il link in Safari, poi Condividi > Aggiungi alla schermata Home.
 
-Usa three.js e PeerJS (licenza MIT, vedi `three-LICENSE.txt` e `peerjs-LICENSE.txt`).
+Usa three.js, PeerJS e i tracciati di bacinger/f1-circuits (licenze MIT, vedi i file `*-LICENSE.txt`).
