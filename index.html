@@ -103,6 +103,7 @@ h2{color:#fff;text-align:left;border-left:4px solid #d5160c;padding-left:8px}
 .bar{display:flex;align-items:center;gap:4px;font-size:9px;letter-spacing:.5px;justify-content:space-between}
 .bar i{width:55%;height:4px;background:#0008;border-radius:2px}
 .bar u{display:block;height:100%;background:#ffc400;border-radius:2px}
+#cars .num{font-size:11px;margin-top:3px;opacity:.85}
 #tracks button{flex:1 1 30%;max-width:200px;padding:8px}
 #tracks svg{display:block;width:100%;height:52px;margin-top:4px}
 #tracks polygon{fill:none;stroke:#fff;stroke-width:2.5;vector-effect:non-scaling-stroke;stroke-linejoin:round}
@@ -196,15 +197,15 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 // massa kg, potenza CV, aderenza gomme, carico aerodinamico, resistenza, baricentro h, carreggiata t (metri)
 const CARS = [
-  {name:'Volpe GT', desc:'facile ed equilibrata', m:1250, hp:420, mu:1.45, df:1.2, cd:.42, h:.45, t:1.85, color:0xd5160c},
-  {name:'Toro V8', desc:'tanta potenza, scoda', m:1450, hp:650, mu:1.35, df:.8, cd:.45, h:.48, t:1.85, color:0xf2a900},
-  {name:'Falco F', desc:'leggera, molta aderenza', m:800, hp:450, mu:1.7, df:3, cd:.75, h:.3, t:1.9, color:0x0f4fd8, open:true},
-  {name:'Bisonte SUV', desc:'alto: si ribalta!', m:2100, hp:380, mu:1.2, df:.2, cd:.6, h:.85, t:1.65, color:0x1d6b4a, suv:true},
-  {name:'Pulce', desc:'piccola citycar', m:850, hp:110, mu:1.2, df:.1, cd:.4, h:.55, t:1.55, color:0x35c5d9, shape:'city', k:.68},
-  {name:'Bufalo', desc:'muscle car, derapa', m:1650, hp:520, mu:1.18, df:.2, cd:.5, h:.5, t:1.8, color:0x1b1b1f, shape:'muscle'},
-  {name:'Lince Rally', desc:'va forte anche sull\'erba', m:1200, hp:350, mu:1.5, df:.9, cd:.5, h:.5, t:1.8, color:0xf2f2f2, shape:'rally', off:.85, k:.9},
-  {name:'Saetta', desc:'hypercar, velocissima', m:1350, hp:1000, mu:1.6, df:1.8, cd:.4, h:.38, t:1.95, color:0x8a1fd1, shape:'hyper', k:1.2},
-  {name:'Mulo', desc:'pickup, si ribalta facile', m:2300, hp:300, mu:1.15, df:.1, cd:.75, h:.9, t:1.65, color:0xd9701a, suv:true, shape:'pickup', k:.7}
+  {name:'Volpe GT', desc:'equilibrata, la più facile', m:1250, hp:420, mu:1.45, df:1.2, cd:.42, h:.45, t:1.85, k:1, color:0xd5160c},
+  {name:'Toro V8', desc:'tanta potenza, poca aderenza', m:1450, hp:650, mu:1.3, df:.8, cd:.45, h:.48, t:1.85, k:1.08, color:0xf2a900},
+  {name:'Falco F', desc:'incollata in curva', m:800, hp:450, mu:1.85, df:3, cd:.75, h:.3, t:1.9, k:1.02, color:0x0f4fd8, open:true},
+  {name:'Bisonte SUV', desc:'alto e pesante: si ribalta', m:2100, hp:380, mu:1.15, df:.2, cd:.6, h:.85, t:1.65, k:0.8, color:0x1d6b4a, suv:true},
+  {name:'Pulce', desc:'lenta ma agile', m:850, hp:110, mu:1.2, df:.1, cd:.4, h:.55, t:1.55, k:0.64, color:0x35c5d9, shape:'city'},
+  {name:'Bufalo', desc:'scoda sempre, da derapate', m:1650, hp:520, mu:1.08, df:.2, cd:.5, h:.5, t:1.8, k:1, color:0x1b1b1f, shape:'muscle'},
+  {name:'Lince Rally', desc:'tiene anche sull\'erba', m:1200, hp:350, mu:1.55, df:.9, cd:.5, h:.5, t:1.8, k:0.88, color:0xf2f2f2, shape:'rally', off:.85},
+  {name:'Saetta', desc:'la più veloce', m:1350, hp:1000, mu:1.65, df:1.8, cd:.4, h:.38, t:1.95, k:1.25, color:0x8a1fd1, shape:'hyper'},
+  {name:'Mulo', desc:'il più lento, scivola', m:2300, hp:300, mu:1.02, df:.1, cd:.75, h:.9, t:1.65, k:0.66, color:0xd9701a, suv:true, shape:'pickup'}
 ];
 // tracciati reali (in metri) da github.com/bacinger/f1-circuits, licenza MIT: vedi circuits-LICENSE.txt
 const TRACKS = [
@@ -218,6 +219,9 @@ const TRACKS = [
   {id:'bh-2002', name:'Bahrain', desc:'di notte · 5.4 km', sky:0x1a2547, top:0x03050f, sun:0x8fa8ff, grass:0x6a5434, run:0x57462f, rock:0x2a2436, leaf1:0x2c4a2a, leaf2:0x3c5c30, night:true, cactus:true, pts:[[362,-51],[353,286],[344,507],[339,517],[331,519],[321,516],[314,511],[268,465],[256,460],[242,461],[163,487],[144,489],[127,488],[-393,387],[-411,382],[-421,372],[-423,359],[-421,347],[-415,334],[-404,320],[-391,309],[-373,295],[-311,248],[-260,196],[-248,184],[-238,167],[-215,116],[-208,105],[-196,97],[-184,91],[-165,88],[-108,98],[-93,97],[-77,94],[-64,87],[-48,73],[68,-74],[79,-84],[95,-86],[105,-78],[109,-63],[108,-39],[80,127],[64,231],[62,252],[65,271],[69,285],[77,299],[125,340],[131,343],[138,341],[142,334],[160,205],[164,120],[173,-34],[178,-194],[184,-341],[182,-365],[173,-379],[158,-387],[137,-391],[116,-390],[89,-384],[62,-371],[39,-355],[16,-332],[3,-309],[-23,-243],[-37,-215],[-51,-199],[-68,-184],[-90,-171],[-119,-164],[-152,-163],[-175,-169],[-206,-183],[-287,-224],[-304,-236],[-318,-250],[-325,-263],[-334,-278],[-334,-291],[-327,-305],[-312,-318],[-293,-333],[322,-677],[333,-683],[351,-683],[358,-676],[386,-618],[388,-595],[387,-552],[380,-313]]}
 ];
 let N = 900; // campioni della pista: uno ogni 3 m circa
+// spinta massima da fermo (m/s²) e velocità massima reale (m/s): potenza contro aria
+const launch = s => clamp(3.5 + s.hp / s.m * 18, 5, 14);
+const vmaxOf = s => { let v = 76 * s.k; while (s.hp * 735 * .9 / v < s.cd * v * v + 12 * v) v -= .5; return v; };
 const LAPS = 3, HALF = 7, WALL = 16;
 let carI = 0, trackI = 0, diff = 1, aids = 0, tilt = 0, manual = false, mode = 0, sens = 0;
 const SENS = [.5, .72, 1];
@@ -239,7 +243,8 @@ choices('mode', [{name:'Gara', desc:'3 giri, 9 avversari'}, {name:'Contro il tem
   mode = i; $('opts').parentNode.classList.toggle('hide', i === 1 || i === 3);
 });
 const bar = (label, v) => `<span class="bar">${label}<i><u style="width:${clamp(v, .08, 1) * 100}%"></u></i></span>`;
-CARS.forEach(c => c.extra = bar('VEL', (c.k || 1) / 1.2) + bar('ACC', c.hp / c.m / .75) + bar('TENUTA', (c.mu - 1) / .7));
+CARS.forEach(c => c.extra = bar('VEL', (vmaxOf(c) - 35) / 60) + bar('ACC', (launch(c) - 4.5) / 9.5) + bar('ADERENZA', (c.mu - .9) / .95) +
+  `<small class="num">${c.hp} CV · ${c.m} kg<br>${Math.round(vmaxOf(c) * 3.6)} km/h</small>`);
 TRACKS.forEach(t => {
   const xs = t.pts.map(p => p[0]), zs = t.pts.map(p => p[1]), x = Math.max(...xs), z = Math.max(...zs);
   t.extra = `<svg viewBox="${-x - 40} ${-z - 40} ${x - Math.min(...xs) + 80} ${z - Math.min(...zs) + 80}"><polygon points="${t.pts.map(p => -p[0] + ',' + -p[1]).join(' ')}"/></svg>`;
@@ -827,7 +832,7 @@ function drive(c, dt, inp) {
 
   // potenza costante, limitata dalla coppia nelle marce basse
   let power = 0;
-  if (gas && !c.shift && Math.abs(c.vx) < top) power = gas * Math.min(s.hp * 735 * .9 / Math.max(speed, 8), s.m * 34 / (g + 2)) * Math.sign(c.gear);
+  if (gas && !c.shift && Math.abs(c.vx) < top) power = gas * Math.min(s.hp * 735 * .9 / Math.max(speed, 8), s.m * launch(s) * 3 / (g + 2)) * Math.sign(c.gear);
   else if (manual && Math.abs(c.vx) > top) power = -Math.sign(c.vx) * s.m * 5;
 
   const target = inp.steer * .55 * SENS[sens] / (aids ? 1 + speed / 19 : 1);
@@ -836,7 +841,7 @@ function drive(c, dt, inp) {
 
   const down = s.df * speed * speed, stat = s.m * G / 4;
   const dLong = s.m * c.ax * s.h / L / 2, dLat = s.m * c.ay * s.h / s.t / 2;
-  const braking = Math.sign(c.vx) * brake * clamp(speed, 0, 1) * s.m * 11.5;
+  const braking = Math.sign(c.vx) * brake * clamp(speed, 0, 1) * s.m * s.mu * 8; // freni proporzionati alle gomme
   let Fx = 0, Fy = 0, Mz = 0, slip = 0, spinning = false;
   for (const [x, y] of [[a, 1], [a, -1], [-a, 1], [-a, -1]]) { // y=+1 ruota sinistra
     const front = x > 0, yw = y * s.t / 2;
@@ -952,7 +957,7 @@ function ai(c, dt) {
     const v2 = K * 1000 > c.spec.df * mu / c.spec.m * 1000 ? mu * 9.81 / (K - mu * c.spec.df / c.spec.m) : 1e4;
     vmax = Math.min(vmax, Math.sqrt(v2 + 2 * mu * 8 * k * ds));
   }
-  const acc = Math.min(c.spec.hp * 735 * .85 / Math.max(c.v, 10) / c.spec.m, 9);
+  const acc = Math.min(c.spec.hp * 735 * .85 / Math.max(c.v, 10) / c.spec.m, launch(c.spec) * .9);
   c.v += clamp(vmax - c.v, -18 * dt, acc * dt);
   const ahead = path[(c.i + 20) % N];
   let want = clamp(ahead.k * 500, -4.5, 4.5) + (c.n % 3 - 1) * 1.2;
