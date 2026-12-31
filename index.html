@@ -43,6 +43,12 @@ h2{margin:0 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:1px;col
 #menu button.on small{opacity:1}
 #go{box-shadow:0 4px 20px #000c;position:sticky;bottom:0;flex:none}
 summary{cursor:pointer}
+#join input{font:inherit;width:6.5em;text-align:center;text-transform:uppercase;border-radius:10px;border:2px solid #fff6;background:#111;color:#fff;user-select:text;-webkit-user-select:text}
+#code{font-size:30px;letter-spacing:6px;color:#ffc400}
+#room>div{margin:4px 0}
+#netmsg{margin:4px 0;font-size:14px}
+#go:disabled{opacity:.6;font-size:15px}
+#go{width:100%;max-width:680px;box-sizing:border-box;box-shadow:0 0 0 12px #0b0e16!important}
 details{font-size:13px;opacity:.8}
 @media(max-width:520px){#grid{grid-template-columns:1fr}}
 .hide{display:none!important}
@@ -76,6 +82,12 @@ details{font-size:13px;opacity:.8}
   <h1>PALO<span>RACING</span></h1>
   <div id="result"></div>
   <div id="grid">
+  <section class="wide"><h2>Gioca con gli amici</h2>
+    <div id="join" class="row"><button id="create">Crea stanza</button><input id="codein" maxlength="5" placeholder="CODICE" aria-label="Codice stanza" autocapitalize="characters" autocomplete="off"><button id="enter">Entra</button></div>
+    <div id="room" class="hide"><div>Stanza <b id="code"></b></div><div id="who"></div><div class="row"><button id="invite">📨 Manda l'invito</button><button id="quit">Esci</button></div></div>
+    <div id="netmsg" role="status"></div>
+    <div class="row"><button id="sendgame">Manda il gioco a un amico</button></div>
+  </section>
   <section class="wide"><h2>1. Modalità</h2><div class="row" id="mode"></div></section>
   <section class="wide"><h2>2. Scegli la macchina</h2><div class="row" id="cars"></div></section>
   <section><h2>3. Pista</h2><div class="row" id="tracks"></div></section>
@@ -89,6 +101,7 @@ details{font-size:13px;opacity:.8}
   <details><summary>Comandi</summary>Frecce o WASD: guida · Spazio: freno a mano · C: telecamera<br>M: automatico/manuale (Q marcia giù, E su) · R: torna in pista · Esc: menu<br>Telefono: ▲ gas, ▼ freno, ✋ freno a mano, ➖ ➕ marce</details>
 </div>
 <script src="three.min.js"></script>
+<script src="peerjs.min.js"></script>
 <script>
 const $ = id => document.getElementById(id);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -701,11 +714,12 @@ function collide() {
     const nx = dx / d, nz = dz / d, push = (2.4 - d) / 2;
     for (const [c, s] of [[A, -1], [B, 1]]) {
       c.x += nx * push * s; c.z += nz * push * s;
+      if (c.remote) continue;
       if (!c.isMe) { const p = path[c.i]; c.lat = clamp(c.lat + (nx * p.nx + nz * p.nz) * push * s, -HALF, HALF); }
     }
     // chi tampona perde velocità
     const rear = (A.lap * N + A.i) < (B.lap * N + B.i) ? A : B;
-    if (rear.isMe) rear.vx *= .99; else rear.v *= .98;
+    if (rear.isMe) rear.vx *= .99; else if (!rear.remote) rear.v *= .98;
   }
 }
 
@@ -753,8 +767,11 @@ function drawMap() {
 }
 
 function start() {
+  if (!net) mode = [...$('mode').children].findIndex(b => b.classList.contains('on'));
   buildTrack(TRACKS[trackI]);
   const colors = [0x12a63c, 0x7a1fa8, 0xe8e8e8, 0xe25a00, 0x151515, 0x0f4fd8, 0xf2a900, 0xd5160c, 0x35c5d9];
+  if (net) { netGrid(); laps = LAPS; net.results = false; }
+  else {
   const solo = mode === 1 || mode === 3;
   // in eliminazione si parte a metà griglia, in gara per ultimi
   const mySlot = solo ? 0 : mode === 2 ? 4 : colors.length;
@@ -765,6 +782,7 @@ function start() {
   // checkpoint: un quarto di giro, col tempo tarato sull'auto
   const quarter = N * path.ds / 4 / (TOPS[6] * (me.spec.k || 1) * .36);
   timer = mode === 2 ? 35 : quarter + 8; cpMax = 0; flashT = 0; me.quarter = quarter;
+  }
   const xs = path.map(p => p.x), zs = path.map(p => p.z), mid = a => (Math.min(...a) + Math.max(...a)) / 2;
   mapFit = {x0:mid(xs), z0:mid(zs), k:230 / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs))};
   state = 'count'; clock = -3.5; camSnap = true;
@@ -816,6 +834,7 @@ function rules(dt) {
 function finish() {
   const pos = rank(), old = record(), isNew = me.best && (!old || me.best < old);
   if (isNew) try { localStorage.setItem(recKey(), me.best); } catch {}
+  if (net) { netSend(); net.results = true; menu(); return showResults(); }
   if (mode === 1) {
     const key = recKey() + '-t', best = stored(key), fast = !best || me.done < best;
     if (fast) store(key, me.done);
@@ -873,7 +892,174 @@ for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => {
 // niente zoom o menu di iOS mentre si guida
 for (const type of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(type, e => { if (!e.target.closest?.('#menu')) e.preventDefault(); }, {passive:false});
 addEventListener('contextmenu', e => e.preventDefault());
-$('go').onclick = () => { $('go').blur(); start(); };
+$('go').onclick = () => {
+  $('go').blur();
+  if (!net) return start();
+  const msg = {t:'go', track:trackI, players:net.players};
+  sendAll(msg); netStart(msg);
+};
+// ---- gara con gli amici: collegamento diretto fra telefoni, chi crea la stanza fa da arbitro
+let net = null; // {peer, host, code, conns, players, id, racing}
+const roomLink = code => location.origin + location.pathname + (code ? '?s=' + code : '');
+const num = v => Number.isFinite(v) ? v : 0;
+const netMsg = t => $('netmsg').textContent = t;
+
+async function share(code) {
+  const url = roomLink(code), text = code ? `Sfidami a PALORACING! Stanza ${code}` : 'Gioca a PALORACING!';
+  try {
+    if (navigator.share) await navigator.share({title:'PALORACING', text, url});
+    else { await navigator.clipboard.writeText(url); netMsg('Link copiato: incollalo ai tuoi amici.'); }
+  } catch (e) { if (e.name !== 'AbortError') netMsg('Copia questo link: ' + url); }
+}
+
+function lobby() {
+  const inRoom = !!net;
+  $('join').classList.toggle('hide', inRoom);
+  $('room').classList.toggle('hide', !inRoom);
+  for (const id of ['mode', 'opts']) $(id).parentNode.classList.toggle('hide', inRoom);
+  $('tracks').parentNode.classList.toggle('hide', inRoom && !net.host);
+  $('go').disabled = inRoom && !net.host;
+  $('go').textContent = !inRoom ? '▶ PARTI' : net.host ? '▶ PARTI TUTTI' : 'Aspetta: parte chi ha creato la stanza';
+  if (!inRoom) return;
+  $('code').textContent = net.code;
+  $('who').textContent = net.players.map(p => `${p.id === net.id ? 'Tu' : 'Amico ' + (p.id + 1)}: ${CARS[p.car].name}`).join(' · ');
+}
+
+function leave(why = '') {
+  net?.peer.destroy(); net = null;
+  lobby(); netMsg(why);
+  if (state !== 'menu') menu(why);
+}
+
+const sendAll = (msg, except) => { for (const c of net.conns) if (c !== except && c.open) c.send(msg); };
+const roster = () => { sendAll({t:'lobby', players:net.players}); lobby(); };
+const car = i => CARS[i] ? i : 0;
+
+function openPeer(id) {
+  const peer = id ? new Peer(id, window.PEER_OPTS) : new Peer(window.PEER_OPTS);
+  peer.on('disconnected', () => { if (!peer.destroyed) peer.reconnect(); });
+  return peer;
+}
+// il telefono sospende la pagina quando passi a WhatsApp: al ritorno si ricollega
+addEventListener('visibilitychange', () => { if (!document.hidden && net?.peer.disconnected && !net.peer.destroyed) net.peer.reconnect(); });
+
+function createRoom() {
+  sound();
+  const code = Array.from({length:5}, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.random() * 32 | 0]).join('');
+  netMsg('Creo la stanza…');
+  const peer = openPeer('paloracing-' + code), me = {peer, host:true, code, conns:[], id:0, players:[{id:0, car:carI}], nextId:1};
+  net = me;
+  peer.on('open', () => { if (net !== me) return; lobby(); netMsg('Stanza pronta. Manda il link e aspetta qui gli amici.'); });
+  peer.on('error', e => { if (net === me && e.type !== 'peer-unavailable' && e.type !== 'network') leave('Non riesco a creare la stanza. Controlla la rete e riprova.'); });
+  peer.on('connection', conn => {
+    let id;
+    conn.on('data', d => {
+      if (d?.t === 'hi' && id === undefined) {
+        if (net.players.length >= 6) return conn.close();
+        id = net.nextId++; net.conns.push(conn);
+        net.players.push({id, car:car(d.car)});
+        conn.send({t:'you', id}); roster();
+      } else if (id === undefined) return;
+      else if (d?.t === 'car') { net.players.find(p => p.id === id).car = car(d.car); roster(); }
+      else if (d?.t === 's') { const msg = {...d, id}; netState(msg); sendAll(msg, conn); }
+    });
+    conn.on('close', () => {
+      if (net !== me || id === undefined) return;
+      net.conns = net.conns.filter(c => c !== conn);
+      net.players = net.players.filter(p => p.id !== id);
+      roster(); drop(id); sendAll({t:'gone', id});
+    });
+  });
+}
+
+function joinRoom(code) {
+  code = String(code).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 5) return netMsg('Il codice ha 5 lettere o numeri.');
+  sound(); netMsg('Cerco la stanza…');
+  const peer = openPeer(), me = {peer, host:false, code, conns:[], id:-1, players:[]};
+  net = me;
+  const fail = () => { if (net === me) leave('Stanza non trovata. Chi l\'ha creata deve tenere il gioco aperto.'); };
+  const timeout = setTimeout(() => { if (net === me && me.id < 0) fail(); }, 15000);
+  peer.on('error', e => { if (e.type !== 'network') fail(); });
+  peer.on('open', () => {
+    if (me.conns.length) return;
+    const conn = peer.connect('paloracing-' + code, {reliable:true});
+    me.conns.push(conn);
+    conn.on('open', () => conn.send({t:'hi', car:carI}));
+    conn.on('data', d => {
+      if (net !== me) return;
+      if (d.t === 'you') { clearTimeout(timeout); me.id = d.id; netMsg('Sei dentro! Scegli la macchina e aspetta la partenza.'); }
+      else if (d.t === 'lobby') { me.players = d.players.map(p => ({id:num(p.id), car:car(p.car)})); lobby(); }
+      else if (d.t === 'go') netStart(d);
+      else if (d.t === 's') netState(d);
+      else if (d.t === 'gone') drop(d.id);
+    });
+    conn.on('close', () => { if (net === me) leave('La stanza è stata chiusa.'); });
+  });
+}
+
+function netStart(d) {
+  trackI = TRACKS[d.track] ? d.track : 0; mode = 0;
+  net.racing = d.players.map(p => ({id:num(p.id), car:car(p.car)}));
+  start();
+}
+
+// al posto degli avversari del computer, gli amici
+function netGrid() {
+  const colors = [0xd5160c, 0x0f4fd8, 0xf2a900, 0x12a63c, 0x7a1fa8, 0xe8e8e8];
+  cars = net.racing.map((p, slot) => Object.assign(newCar(CARS[p.car], slot, p.id === net.id, colors[slot]), {id:p.id, remote:p.id !== net.id, to:null}));
+  me = cars.find(c => c.isMe);
+}
+
+const FIELDS = ['x', 'z', 'h', 'vx', 'vy', 'r', 'roll', 'steer', 'ax', 'ay', 'i', 'lap', 'done', 'lat'];
+function netSend() {
+  if (!net?.racing || !me) return;
+  const msg = {t:'s', id:net.id};
+  for (const k of FIELDS) msg[k] = me[k];
+  if (net.host) sendAll(msg); else if (net.conns[0]?.open) net.conns[0].send(msg);
+}
+function netState(d) {
+  const c = cars.find(c => c.remote && c.id === d.id);
+  if (!c) return;
+  const v = {}; for (const k of FIELDS) v[k] = num(d[k]);
+  v.i = clamp(Math.round(v.i), 0, N - 1);
+  c.to = v;
+  Object.assign(c, {i:v.i, lap:v.lap, done:v.done, lat:v.lat, roll:v.roll, steer:v.steer, ax:v.ax, ay:v.ay, vx:v.vx, v:v.vx});
+  if (state === 'menu' && net.results) showResults();
+}
+// fra un messaggio e l'altro l'auto continua con la sua velocità, senza scatti
+function follow(c, dt) {
+  const t = c.to; if (!t) return;
+  const sn = Math.sin(t.h), cs = Math.cos(t.h);
+  t.x += (sn * t.vx + cs * t.vy) * dt; t.z += (cs * t.vx - sn * t.vy) * dt; t.h += t.r * dt;
+  const k = Math.min(1, dt * 12);
+  c.x += (t.x - c.x) * k; c.z += (t.z - c.z) * k;
+  c.h += Math.atan2(Math.sin(t.h - c.h), Math.cos(t.h - c.h)) * k;
+}
+function drop(id) {
+  const c = cars.find(c => c.remote && c.id === id);
+  if (c) { scene.remove(c.g); cars = cars.filter(o => o !== c); }
+}
+
+function showResults() {
+  const order = [...cars].sort((a, b) => (a.done || 1e9) - (b.done || 1e9));
+  $('result').textContent = 'Classifica: ' + order.map((c, i) => `${i + 1}º ${c.isMe ? 'Tu' : 'Amico ' + (c.id + 1)} ${c.done ? fmt(c.done) : 'in corsa'}`).join(' · ');
+}
+
+$('create').onclick = createRoom;
+$('enter').onclick = () => joinRoom($('codein').value);
+$('invite').onclick = () => share(net.code);
+$('quit').onclick = () => leave();
+$('sendgame').onclick = () => share();
+$('cars').addEventListener('click', () => {
+  if (!net) return;
+  if (net.host) { net.players[0].car = carI; roster(); }
+  else if (net.conns[0]?.open) net.conns[0].send({t:'car', car:carI});
+});
+const invited = new URLSearchParams(location.search).get('s');
+if (invited) { $('codein').value = invited.slice(0, 5); netMsg('Ti hanno invitato: tocca ENTRA.'); }
+
+
 
 let camSnap = true;
 function render(dt) {
@@ -902,7 +1088,7 @@ function render(dt) {
   renderer.render(scene, cam);
 }
 
-let prev = performance.now(), acc = 0, hudT = 0;
+let prev = performance.now(), acc = 0, hudT = 0, netT = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(.05, (now - prev) / 1000); prev = now;
@@ -913,10 +1099,11 @@ function frame(now) {
       acc -= 1 / 120; clock += 1 / 120;
       if (state === 'count') { if (clock >= 0) { state = 'race'; clock = 0; } else continue; }
       drive(me, 1 / 120, me.done ? {steer:0, gas:0, brake:1, hand:0} : inp);
-      for (const c of cars) if (!c.isMe) ai(c, 1 / 120);
+      for (const c of cars) if (!c.isMe) (c.remote ? follow : ai)(c, 1 / 120);
       collide();
     }
     if (state === 'race') rules(dt);
+    if (net && (netT += dt) > .05) { netT = 0; netSend(); }
     if (state !== 'menu') render(dt);
     const last = mode === 2 && rank() === cars.length;
     $('big').textContent = state === 'count' ? Math.ceil(clock * -1 / 1.17) : clock < 1 ? 'VIA!' : me.done ? 'ARRIVO' : me.crash ? 'CAPPOTTATO!' : clock < flashT ? flash : mode > 1 && timer < 5 && (last || mode === 3) ? Math.ceil(timer) : '';
