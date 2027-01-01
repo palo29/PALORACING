@@ -564,6 +564,14 @@ function effects(dt) {
     p.position.set(c.x + Math.sin(c.h) * 1.6, 1.1, c.z + Math.cos(c.h) * 1.6); p.life = .9; p.material.color.set(c.dmg > .75 ? 0x222222 : 0x777777);
   }
   smokeT = smokeT > .035 ? 0 : smokeT + dt;
+  for (const o of debris) {
+    const u = o.userData;
+    if ((u.t += dt) > 4) continue; // ormai è fermo
+    u.vy -= 9.8 * dt;
+    o.position.x += u.vx * dt; o.position.y += u.vy * dt; o.position.z += u.vz * dt;
+    o.rotation.x += u.spin * dt; o.rotation.z += u.spin * .6 * dt;
+    if (o.position.y < .12) { o.position.y = .12; u.vy *= -.35; u.vx *= .6; u.vz *= .6; u.spin *= .5; }
+  }
   for (const p of smoke) {
     p.life -= dt * 1.1; p.visible = p.life > 0;
     if (p.visible) { p.material.opacity = p.life * .28; p.scale.setScalar(1 + (1 - p.life) * 4); p.position.y += dt * 1.2; }
@@ -664,6 +672,14 @@ function carMesh(color, spec) {
   const bx = (w, h, d, m, x, y, z, rx, ry, rz) => piece(new THREE.BoxGeometry(w, h, d), m, x, y, z, rx, ry, rz);
   const cyl = (r, len, m, x, y, z, rx, ry, rz) => piece(new THREE.CylinderGeometry(r, r, len, 10), m, x, y, z, rx, ry, rz);
   const zr = q.body[0][0], zf = q.body[q.body.length - 1][0];
+  // i pezzi che negli urti si staccano restano gruppi a parte
+  const parts = {};
+  const part = (name, build) => {
+    const from = body.children.length; build();
+    const group = parts[name] ||= new THREE.Group();
+    for (const m of body.children.slice(from)) group.add(m);
+    body.add(group);
+  };
 
   // scocca, con i passaruota scavati nei fianchi
   body.add(loft(q.body, z => {
@@ -687,10 +703,14 @@ function carMesh(color, spec) {
       const pod = loft([[-1.3,.14,.24,.5],[-.6,.24,.2,.66],[.3,.22,.2,.62],[.6,.16,.24,.45]], z => { const k = [[-1.3,.14,.24,.5],[-.6,.24,.2,.66],[.3,.22,.2,.62],[.6,.16,.24,.45]], w = along(k, z, 1), yb = along(k, z, 2), yt = along(k, z, 3); return [[0, yb], [w, yb + .04], [w, yt - .08], [w * .6, yt], [0, yt]]; }, paint, 16);
       pod.position.x = x; body.add(pod);
     }
-    for (const [y, z, d] of [[.2, 2.5, .5], [.3, 2.36, .22]]) bx(2.1, .035, d, y > .25 ? paint : black, 0, y, z, -.12);
-    for (const x of [-1.06, 1.06]) bx(.04, .26, .62, paint, x, .27, 2.45);
-    bx(1.7, .05, .46, black, 0, 1.12, -2.15, -.18); bx(1.7, .04, .2, paint, 0, 1.24, -2.3, -.35);
-    for (const x of [-.86, .86]) bx(.05, .62, .66, paint, x, .93, -2.18);
+    part('nose', () => {
+      for (const [y, z, d] of [[.2, 2.5, .5], [.3, 2.36, .22]]) bx(2.1, .035, d, y > .25 ? paint : black, 0, y, z, -.12);
+      for (const x of [-1.06, 1.06]) bx(.04, .26, .62, paint, x, .27, 2.45);
+    });
+    part('wing', () => {
+      bx(1.7, .05, .46, black, 0, 1.12, -2.15, -.18); bx(1.7, .04, .2, paint, 0, 1.24, -2.3, -.35);
+      for (const x of [-.86, .86]) bx(.05, .62, .66, paint, x, .93, -2.18);
+    });
     piece(new THREE.SphereGeometry(.2, 16, 12), mat(0xffd000, .15, .4), 0, .98, -.2);
     bx(.3, .07, .06, glass, 0, .99, -.01);
     piece(new THREE.TorusGeometry(.36, .032, 8, 20, Math.PI), black, 0, .92, -.02, Math.PI / 2.3);
@@ -705,32 +725,43 @@ function carMesh(color, spec) {
       bx(.42, .075, .2, white, x * w * .62, top(z) - .03, z, .25, x * .38);
       bx(.3, .06, .08, black, x * w * .62, top(z) - .13, zf - .05, 0, x * .38);
       bx(.46, .09, .07, red, x * side(zr) * .56, top(zr) - .13, zr - .015);
-      bx(.2, .12, .26, paint, x * (side(.85) + .08), top(.85) + .13, .85);
-      bx(.02, .09, .2, glass, x * (side(.85) + .185), top(.85) + .13, .85);
-      bx(.16, .05, .05, black, x * side(.85), top(.85) + .06, .87);
+      part(x > 0 ? 'mirrorR' : 'mirrorL', () => {
+        bx(.2, .12, .26, paint, x * (side(.85) + .08), top(.85) + .13, .85);
+        bx(.02, .09, .2, glass, x * (side(.85) + .185), top(.85) + .13, .85);
+        bx(.16, .05, .05, black, x * side(.85), top(.85) + .06, .87);
+      });
       bx(.1, .13, 1.5, black, x * (side(0) - .02), bottom(0) + .06, 0); // minigonne
       cyl(.085, .18, alu, x * .46, bottom(zr) + .12, zr + .02, Math.PI / 2);
       cyl(.058, .2, black, x * .46, bottom(zr) + .12, zr, Math.PI / 2);
       if (q.scoops) bx(.06, .2, .5, black, x * (side(-.65) - .005), top(-.65) - .3, -.65, 0, x * .12);
     }
     bx(side(zr) * 1.7, .035, .05, red, 0, top(zr) - .07, zr - .02);
-    bx(side(zf - .3) * 1.55, .1, .1, black, 0, bottom(zf) + .1, zf - .02); // presa d'aria
-    bx(side(zf - .3) * 1.95, .04, .36, black, 0, bottom(zf - .2), zf - .12); // splitter
+    part('nose', () => {
+      bx(side(zf - .3) * 1.55, .1, .1, black, 0, bottom(zf) + .1, zf - .02); // presa d'aria
+      bx(side(zf - .3) * 1.95, .04, .36, black, 0, bottom(zf - .2), zf - .12); // splitter
+    });
     bx(side(zr) * 1.6, .16, .2, black, 0, bottom(zr) + .08, zr + .08); // diffusore
     for (const x of [-.45, -.15, .15, .45]) bx(.03, .16, .26, black, x, bottom(zr) + .06, zr + .03);
     bx(.5, .12, .02, stripe, 0, top(zr) - .3, zr - .03); // targa
-    if (q.wing) {
+    if (q.wing) part('wing', () => {
       bx(1.86, .045, .38, black, 0, q.wing, zr + .22, -.1);
       for (const x of [-.93, .93]) bx(.04, .2, .46, paint, x, q.wing - .03, zr + .22);
       for (const x of [-.55, .55]) bx(.06, q.wing - top(zr + .35), .14, black, x, (q.wing + top(zr + .35)) / 2, zr + .3);
-    }
+    });
     if (q.stripes) for (const x of [-.22, .22]) for (let z = .95; z < zf - .2; z += .12) bx(.2, .012, .13, stripe, x, top(z) + .034, z, Math.atan2(top(z - .06) - top(z + .06), .12));
     if (q.lamps) for (const x of [-.42, -.14, .14, .42]) cyl(.1, .1, white, x, top(zf - .35) + .09, zf - .28, Math.PI / 2);
     if (q.rack) { for (const x of [-.68, .68]) bx(.07, .07, 2.3, black, x, 2.24, -.8); for (const z of [-1.7, -.9, -.1]) bx(1.45, .05, .08, black, 0, 2.23, z); cyl(.36, .2, black, 0, 1.18, zr - .1, Math.PI / 2); }
     if (q.bed) { for (const x of [-.93, .93]) bx(.11, .3, 1.75, paint, x, 1.5, -1.5); bx(1.95, .3, .1, paint, 0, 1.5, zr + .06); bx(1.75, .04, 1.7, black, 0, 1.37, -1.5); bx(1.8, .1, .12, alu, 0, 2.02, -.62); }
   }
   merge(body);
-  for (const m of body.children) m.castShadow = true;
+  for (const group of Object.values(parts)) merge(group);
+  body.traverse(m => {
+    if (!m.isMesh) return;
+    m.castShadow = true;
+    // la vernice ha un colore per punto, così si può graffiare
+    if (m.material === paint) m.geometry.setAttribute('color', new THREE.BufferAttribute(new Float32Array(m.geometry.attributes.position.count * 3).fill(1), 3));
+  });
+  paint.vertexColors = true;
 
   // ruote: gomma arrotondata, cerchio a dieci razze e pinza rossa
   const tyreG = new THREE.LatheGeometry([[R * .66, -.17], [R * .9, -.175], [R, -.11], [R, .11], [R * .9, .175], [R * .66, .17]].map(p => new THREE.Vector2(...p)), 24);
@@ -749,7 +780,7 @@ function carMesh(color, spec) {
     w.add(tyre, clip); w.position.set(x * track, R, z); w.tyre = tyre; tip.add(w); return w;
   });
   scene.add(g);
-  return {g, tip, body, wheels};
+  return {g, tip, body, wheels, parts, paint};
 }
 
 function newCar(spec, slot, isMe, color = spec.color) {
@@ -830,7 +861,7 @@ function drive(c, dt, inp) {
   const rate = (aids ? 1.8 : 1.1) * SENS[sens];
   c.steer += clamp(target - c.steer, -rate * dt, rate * dt);
 
-  const down = s.df * speed * speed, stat = s.m * G / 4;
+  const down = s.df * (c.noWing ? .5 : 1) * speed * speed, stat = s.m * G / 4;
   const dLong = s.m * c.ax * s.h / L / 2, dLat = s.m * c.ay * s.h / s.t / 2;
   const braking = Math.sign(c.vx) * brake * clamp(speed, 0, 1) * s.m * s.mu * 8; // freni proporzionati alle gomme
   let Fx = 0, Fy = 0, Mz = 0, slip = 0, spinning = false;
@@ -986,24 +1017,69 @@ function slipstream() {
   }
 }
 
-// l'urto ammacca davvero la carrozzeria dal lato colpito. (dx, dz) = direzione dell'urto
+// pezzi volati via: cadono, rimbalzano e restano in pista
+const debris = [];
+function fling(o, c, power) {
+  scene.attach(o);
+  const a = Math.random() * 7, v = 2 + Math.random() * 4;
+  o.userData = {vx:Math.sin(c.h) * c.spec.k * power * 8 + Math.sin(a) * v, vy:3 + Math.random() * 4, vz:Math.cos(c.h) * c.spec.k * power * 8 + Math.cos(a) * v, spin:Math.random() * 12 - 6, t:0};
+  debris.push(o);
+  while (debris.length > 40) { const old = debris.shift(); old.parent?.remove(old); }
+}
+function detach(c, name, power = .5) {
+  const group = c.parts[name];
+  if (!group) return;
+  delete c.parts[name];
+  // il gruppo ha l'origine al centro dell'auto: la si sposta sul pezzo, così ruota su sé stesso
+  const middle = new THREE.Box3().setFromObject(group).getCenter(new THREE.Vector3()), piece = new THREE.Group();
+  scene.add(piece); piece.position.copy(middle); piece.updateMatrixWorld(); group.updateMatrixWorld(true); piece.attach(group);
+  fling(piece, c, power);
+}
+const shard = new THREE.BoxGeometry(.22, .03, .14);
+function shatter(c, x, z, amount) {
+  const material = c.paint, sn = Math.sin(c.h), cs = Math.cos(c.h);
+  for (let i = 0; i < Math.min(8, amount * 30); i++) {
+    const o = new THREE.Mesh(shard, material.clone());
+    o.material.vertexColors = false;
+    o.position.set(c.x + x * cs + z * sn, .6, c.z - x * sn + z * cs); scene.add(o); fling(o, c, amount);
+  }
+}
+
+// l'urto ammacca la carrozzeria dal lato colpito. (dx, dz) = direzione dell'urto
 function damage(c, amount, dx, dz) {
   if (c.remote || clock - c.hit < .4) return;
   c.hit = clock; c.dmg = Math.min(1, c.dmg + amount);
   const side = dx * Math.cos(c.h) - dz * Math.sin(c.h), fwd = dx * Math.sin(c.h) + dz * Math.cos(c.h);
   if (Math.abs(side) > .4) c.pull = clamp(c.pull - side * amount * .06, -.025, .025); // sterzo storto
-  const px = clamp(side * 2, -1.05, 1.05), pz = clamp(fwd * 3, -2.3, 2.3), depth = Math.min(.35, amount * 1.6);
-  for (const m of c.body.children) {
-    const P = m.geometry.attributes.position;
+  const px = clamp(side * 2, -1.05, 1.05), pz = clamp(fwd * 3, -2.3, 2.3), depth = Math.min(.5, amount * 2.2), reach = .8 + Math.min(.8, amount * 3);
+  c.body.traverse(m => {
+    if (!m.isMesh) return;
+    const P = m.geometry.attributes.position, C = m.geometry.attributes.color, before = m.geometry.attributes.normal.array.slice(), moved = [];
     for (let i = 0; i < P.count; i++) {
       const x = P.getX(i), y = P.getY(i), z = P.getZ(i), d = Math.hypot(x - px, z - pz);
-      if (d > 1.2) continue;
-      // il "rumore" dipende dalla posizione, così i vertici in comune restano uniti
-      const push = depth * (1 - d / 1.2) * (.7 + .6 * Math.sin(x * 37 + y * 19 + z * 53));
-      P.setXYZ(i, x - x * push * .5, y - push * .25, z - Math.sign(z) * push * .5);
+      if (d > reach) continue;
+      // pieghe larghe; il disegno dipende dalla posizione, così i punti in comune restano uniti
+      const fold = .75 + .25 * Math.sin(x * 7 + z * 5) + .25 * Math.sin(y * 11 - z * 8), push = depth * (1 - d / reach) ** 1.5 * fold;
+      P.setXYZ(i, x - px * push * .8, y - push * (y > .7 ? .5 : .1), z - Math.sign(pz) * push * Math.min(1, Math.abs(pz)));
+      if (C && fold * (1 - d / reach) > .25) { const k = Math.max(.12, C.getX(i) - .25 - amount); C.setXYZ(i, k, k, k); } // vernice graffiata
+      moved[i] = true;
     }
-    P.needsUpdate = true; m.geometry.computeVertexNormals();
+    P.needsUpdate = true; if (C) C.needsUpdate = true;
+    m.geometry.computeVertexNormals();
+    // le parti non toccate restano lisce
+    const now = m.geometry.attributes.normal.array;
+    for (let i = 0; i < P.count; i++) if (!moved[i]) for (let k = 0; k < 3; k++) now[i * 3 + k] = before[i * 3 + k];
+  });
+  // i colpi forti staccano i pezzi dalla parte colpita e piegano la ruota
+  if (amount > .06) {
+    shatter(c, px, pz, amount);
+    if (Math.abs(side) > .5) {
+      detach(c, side > 0 ? 'mirrorR' : 'mirrorL', amount);
+      if (amount > .15) { const w = c.wheels[(fwd > 0 ? 0 : 2) + (side > 0 ? 0 : 1)]; w.rotation.z = (side > 0 ? 1 : -1) * .16; }
+    }
   }
+  if (fwd > .6 && c.dmg > .3) detach(c, 'nose', amount);
+  if (fwd < -.6 && c.dmg > .3 && c.parts.wing) { detach(c, 'wing', amount); c.noWing = true; } // senza ala meno carico
   if (c.isMe) bang(amount);
 }
 const velocity = c => c.isMe || c.remote ? [Math.sin(c.h) * c.vx + Math.cos(c.h) * c.vy, Math.cos(c.h) * c.vx - Math.sin(c.h) * c.vy] : [Math.sin(c.h) * c.v, Math.cos(c.h) * c.v];
@@ -1262,6 +1338,7 @@ $('resume').onclick = () => {
     return old;
   });
   timer = d.timer; cpMax = d.cpMax; resumeClock = d.clock;
+  for (const c of cars) if (c.noWing && c.parts.wing) { c.parts.wing.parent.remove(c.parts.wing); delete c.parts.wing; }
 };
 // pausa solo da soli: online la gara degli altri va avanti
 function pause() {
@@ -1297,6 +1374,7 @@ function start() {
   }
   const xs = path.map(p => p.x), zs = path.map(p => p.z), mid = a => (Math.min(...a) + Math.max(...a)) / 2;
   mapFit = {x0:mid(xs), z0:mid(zs), k:230 / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs))};
+  for (const o of debris.splice(0)) o.parent?.remove(o);
   state = 'count'; clock = -3.5; resumeClock = 0; camSnap = true; cam.clearViewOffset();
   trace = []; bestTrace = null; lapSeen = -1;
   $('hud').classList.toggle('tilt', !!tilt);
