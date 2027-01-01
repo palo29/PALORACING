@@ -202,7 +202,7 @@ let N = 900; // campioni della pista: uno ogni 3 m circa
 // spinta massima da fermo (m/s²) e velocità massima reale (m/s): potenza contro aria
 const launch = s => clamp(3.5 + s.hp / s.m * 18, 5, 14);
 const vmaxOf = s => { let v = 76 * s.k; while (s.hp * 735 * .9 / v < s.cd * v * v + 12 * v) v -= .5; return v; };
-const LAPS = 3, HALF = 7, WALL = 16;
+const LAPS = 5, HALF = 7, WALL = 16;
 let carI = 0, trackI = 0, diff = 1, aids = 0, tilt = 0, manual = false, mode = 0, sens = 0;
 const SENS = [.5, .72, 1];
 // 0 gara, 1 contro il tempo, 2 eliminazione, 3 checkpoint
@@ -219,7 +219,7 @@ function choices(box, list, get, set) {
   const mark = () => [...el.children].forEach((b, i) => b.classList.toggle('on', i === get()));
   mark();
 }
-choices('mode', [{name:'Gara', desc:'3 giri, 9 avversari'}, {name:'Contro il tempo', desc:'da solo, 3 giri'}, {name:'Eliminazione', desc:'l\'ultimo esce'}, {name:'Checkpoint', desc:'corri prima che scada'}, {name:'🏆 Carriera', desc:'8 Gran Premi'}], () => mode, i => {
+choices('mode', [{name:'Gara', desc:'5 giri, 9 avversari'}, {name:'Contro il tempo', desc:'da solo, 5 giri'}, {name:'Eliminazione', desc:'l\'ultimo esce'}, {name:'Checkpoint', desc:'corri prima che scada'}, {name:'🏆 Carriera', desc:'8 Gran Premi'}], () => mode, i => {
   mode = i; $('opts').parentNode.classList.toggle('hide', i === 1 || i === 3);
   careerUI(); showroom();
 });
@@ -1177,7 +1177,7 @@ function careerUI() {
   const box = $('career'), c = career, next = TRACKS[CALENDAR[c.round]];
   $('go').textContent = `▶ CORRI: GP ${next?.name}`;
   const table = (list, name, mine) => `<ol>${list.map(({p, i}) => `<li class="${mine(i) ? 'me' : ''}">${name(i)}<b>${p}</b></li>`).join('')}</ol>`;
-  box.innerHTML = `<p><b>Stagione ${c.season}</b> · ${c.over ? 'finita' : `gara ${c.round + 1} di ${CALENDAR.length}: ${next.name}, 2 giri`}<br>
+  box.innerHTML = `<p><b>Stagione ${c.season}</b> · ${c.over ? 'finita' : `gara ${c.round + 1} di ${CALENDAR.length}: ${next.name}, ${LAPS} giri`}<br>
     Corri per <b>${TEAMS[c.team][0]}</b>${c.round ? ` · sei ${standing()}º` : ''}${c.titles ? ` · 👑 ${c.titles}` : ''}</p>
     <h3>Sviluppa la macchina · ${c.rd} gettoni</h3><div class="row" id="parts"></div>
     ${c.over ? '<h3>Scegli la squadra per la prossima stagione</h3>' : ''}<div class="row" id="offers"></div>
@@ -1250,7 +1250,7 @@ function start() {
   if (mode !== 4 || net) buildTrack(TRACKS[trackI]);
   const colors = [0x12a63c, 0x7a1fa8, 0xe8e8e8, 0xe25a00, 0x151515, 0x0f4fd8, 0xf2a900, 0xd5160c, 0x35c5d9];
   if (net) { netGrid(); laps = LAPS; net.results = false; }
-  else if (mode === 4) { if (career.over) return; careerGrid(); laps = 2; }
+  else if (mode === 4) { if (career.over) return; careerGrid(); laps = LAPS; }
   else {
   const solo = mode === 1 || mode === 3;
   // in eliminazione si parte a metà griglia, in gara per ultimi
@@ -1321,7 +1321,7 @@ function finish() {
   if (net) { netSend(); net.results = true; menu(); return showResults(); }
   if (mode === 4) return menu(careerResult());
   if (mode === 1) {
-    const key = recKey() + '-t', best = stored(key), fast = !best || me.done < best;
+    const key = recKey() + '-t' + LAPS, best = stored(key), fast = !best || me.done < best;
     if (fast) store(key, me.done);
     return menu(title(`Tempo ${fmt(me.done)}`) + `<br>Giro migliore ${fmt(me.best)}${fast ? ' · <b>RECORD!</b>' : ` · record ${fmt(best)}`}`);
   }
@@ -1599,7 +1599,7 @@ function hud() {
   if (me.lap !== lapSeen) { if (lapSeen >= 0 && me.last && me.last === me.best) bestTrace = trace; trace = []; lapSeen = me.lap; lastIdx = 0; }
   if (me.lap >= 0 && me.i >= lastIdx && me.i - lastIdx < 60) { for (let j = lastIdx; j <= me.i; j++) trace[j] = now; lastIdx = me.i; }
   const delta = bestTrace?.[me.i] !== undefined && me.lap >= 0 ? now - bestTrace[me.i] : null;
-  const total = mode === 4 ? 2 : LAPS, lapsTxt = `GIRO ${clamp(me.lap + 1, 1, total)}/${total}`;
+  const lapsTxt = `GIRO ${clamp(me.lap + 1, 1, LAPS)}/${LAPS}`;
   const head = [
     `${lapsTxt} · POS ${rank()}/${cars.length}`,
     `${lapsTxt} · TOTALE ${fmt(Math.max(0, clock))}`,
