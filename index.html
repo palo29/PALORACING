@@ -1008,21 +1008,39 @@ function damage(c, amount, dx, dz) {
 }
 const velocity = c => c.isMe || c.remote ? [Math.sin(c.h) * c.vx + Math.cos(c.h) * c.vy, Math.cos(c.h) * c.vx - Math.sin(c.h) * c.vy] : [Math.sin(c.h) * c.v, Math.cos(c.h) * c.v];
 
+// ogni auto è lunga: tre cerchi in fila (muso, centro, coda) larghi quanto la carrozzeria
+const LONG = [-1.5, 0, 1.5], WIDE = 2.1;
+function contact(A, B) {
+  if (Math.hypot(B.x - A.x, B.z - A.z) > 3 + WIDE) return null;
+  let best = null;
+  for (const a of LONG) for (const b of LONG) {
+    const dx = B.x + Math.sin(B.h) * b - A.x - Math.sin(A.h) * a, dz = B.z + Math.cos(B.h) * b - A.z - Math.cos(A.h) * a, d = Math.hypot(dx, dz);
+    if (d < WIDE && d && (!best || d < best.d)) best = {d, nx:dx / d, nz:dz / d};
+  }
+  return best;
+}
+// sposta un'auto di (x, z) e ne cambia la velocità di (vx, vz)
+function shove(c, x, z, vx, vz) {
+  if (c.remote) return; // la sua la calcola il telefono dell'amico
+  c.x += x; c.z += z;
+  const sn = Math.sin(c.h), cs = Math.cos(c.h);
+  if (c.isMe) { c.vx += vx * sn + vz * cs; c.vy += vx * cs - vz * sn; return; }
+  // gli avversari seguono la pista: lo spintone va sull'avanzamento e sulla corsia, se no va perso
+  const p = path[c.i];
+  c.lat = clamp(c.lat + x * p.nx + z * p.nz, -HALF, HALF);
+  c.acc = (c.acc || 0) + x * p.tx + z * p.tz;
+  c.v = Math.max(0, c.v + vx * sn + vz * cs);
+}
 function collide() {
   for (let a = 0; a < cars.length; a++) for (let b = a + 1; b < cars.length; b++) {
-    const A = cars[a], B = cars[b], dx = B.x - A.x, dz = B.z - A.z, d = Math.hypot(dx, dz);
-    if (d >= 2.4 || !d) continue;
-    const nx = dx / d, nz = dz / d, push = (2.4 - d) / 2;
-    const va = velocity(A), vb = velocity(B), closing = (va[0] - vb[0]) * nx + (va[1] - vb[1]) * nz;
+    const A = cars[a], B = cars[b], hit = contact(A, B);
+    if (!hit) continue;
+    const {nx, nz, d} = hit, va = velocity(A), vb = velocity(B), closing = (va[0] - vb[0]) * nx + (va[1] - vb[1]) * nz;
     if (closing > 3) { damage(A, (closing - 3) * .018, nx, nz); damage(B, (closing - 3) * .018, -nx, -nz); }
-    for (const [c, s] of [[A, -1], [B, 1]]) {
-      c.x += nx * push * s; c.z += nz * push * s;
-      if (c.remote) continue;
-      if (!c.isMe) { const p = path[c.i]; c.lat = clamp(c.lat + (nx * p.nx + nz * p.nz) * push * s, -HALF, HALF); }
-    }
-    // chi tampona perde velocità
-    const rear = (A.lap * N + A.i) < (B.lap * N + B.i) ? A : B;
-    if (rear.isMe) rear.vx *= .99; else if (!rear.remote) rear.v *= .98;
+    // si dividono lo spostamento e l'urto secondo il peso: la più leggera vola di più
+    const wa = B.spec.m / (A.spec.m + B.spec.m), wb = 1 - wa, push = WIDE - d, dv = Math.max(0, closing) * 1.2;
+    shove(A, -nx * push * wa, -nz * push * wa, -nx * dv * wa, -nz * dv * wa);
+    shove(B, nx * push * wb, nz * push * wb, nx * dv * wb, nz * dv * wb);
   }
 }
 
