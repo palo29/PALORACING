@@ -31,7 +31,10 @@ button{font:inherit;color:#fff;background:#222a3a;border:2px solid transparent;b
 button.on{border-color:#ff3b30}
 button small{display:block;opacity:.7}
 #go{background:#1faa4b!important;font-size:22px;font-weight:800;padding:12px 48px}
-#touch{display:none}
+#touch button:not(.top){display:none}
+.online #touch [data-k=KeyP]{display:none}
+#pause{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#000a}
+#pause b{font-size:44px}#pause button{min-width:220px;padding:16px;font-size:20px}
 #touch button{position:fixed;width:76px;height:76px;border-radius:50%;background:#0006;border:2px solid #fff6;font-size:24px;padding:0;touch-action:none}
 #grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%;max-width:680px}
 section{background:#ffffff0d;border-radius:12px;padding:8px}
@@ -53,7 +56,7 @@ details{font-size:13px;opacity:.8}
 @media(max-width:520px){#grid{grid-template-columns:1fr}}
 .hide{display:none!important}
 .dot{position:fixed;width:26px;height:26px;margin:-13px;border-radius:50%;background:#ffc400aa;pointer-events:none}
-@media(pointer:coarse){#touch{display:block}}
+@media(pointer:coarse){#touch button:not(.top){display:block}}
 @media(pointer:coarse) and (orientation:portrait){#dash{bottom:200px}}
 @media(max-height:500px){h1{font-size:30px}#menu{gap:7px;font-size:13px}#menu button{padding:5px 10px}#go{position:sticky;bottom:0;flex:none}#map{width:92px;height:92px}#spd{font-size:40px}#big{font-size:52px}}
 #hud:not(.stick) .man{display:none}
@@ -108,8 +111,9 @@ h2{color:#fff;text-align:left;border-left:4px solid #d5160c;padding-left:8px}
 #career .tables{display:flex;flex-wrap:wrap;gap:12px;text-align:left}#career .tables>div{flex:1;min-width:150px}
 #career ol{margin:0;padding-left:24px;font-size:12px}#career li b{float:right}#career li.me{color:#ffc400;font-weight:700}
 #career button:disabled{opacity:.45}
-#resume{display:block;width:100%;margin:0 0 10px;padding:14px;font-size:17px;font-weight:700;background:#ffc400;color:#111}
-#resume.hide{display:none}
+#menu #resume{display:block;width:100%;margin:0 0 10px;padding:14px;font-size:17px;font-weight:700;background:#ffc400;color:#111}
+#menu #resume.hide{display:none}
+@media(pointer:coarse) and (max-width:360px){#touch button:not(.top){width:68px;height:68px}#touch [data-k=ArrowRight],#touch [data-k=KeyE]{left:90px!important}#touch [data-k=ArrowDown]{right:90px!important}}
 #cars .num{font-size:11px;margin-top:3px;opacity:.85}
 #tracks button{flex:1 1 30%;max-width:200px;padding:8px}
 #tracks svg{display:block;width:100%;height:52px;margin-top:4px}
@@ -119,6 +123,7 @@ details{padding:12px 0 20px}
 @media(orientation:landscape){#menu{padding:14px 12px 0 44vw;background:linear-gradient(90deg,#0000 34vw,#0b0e16e6 46vw,#0b0e16 100%)}h1{right:auto;left:3vw;font-size:min(46px,5.5vw)}#grid{grid-template-columns:1fr}}
 @media(pointer:coarse){#cluster{padding:5px 8px;width:180px}#gear{font-size:38px;width:34px}#spd{font-size:28px;width:64px}.ped{height:34px}.mid{margin:0}}
 @media(pointer:coarse) and (orientation:portrait){#dash{bottom:196px}#timing{top:150px;left:96px}#big{top:38%}}
+@media(pointer:coarse) and (orientation:portrait){#timing{top:206px;left:10px;right:auto;transform:none;width:max-content;padding-left:12px;padding-right:12px;white-space:nowrap}}
 </style>
 </head>
 <body>
@@ -141,10 +146,12 @@ details{padding:12px 0 20px}
     <button data-k="Space" style="right:16px;bottom:106px" aria-label="Freno a mano">✋</button>
     <button data-k="KeyQ" class="man" style="left:16px;bottom:106px" aria-label="Marcia giù">➖</button>
     <button data-k="KeyE" class="man" style="left:106px;bottom:106px" aria-label="Marcia su">➕</button>
+    <button data-k="KeyP" class="top" style="right:118px;width:46px;height:46px" aria-label="Pausa">⏸</button>
     <button data-k="KeyC" class="top" style="right:64px;width:46px;height:46px" aria-label="Telecamera">🎥</button>
     <button data-k="Escape" class="top" style="right:10px;width:46px;height:46px" aria-label="Menu">☰</button>
   </div>
 </div>
+<div id="pause" class="hide" role="dialog" aria-label="Pausa"><b>PAUSA</b><button id="unpause">▶ Continua</button><button id="toMenu">☰ Menu</button></div>
 <div id="menu">
   <h1>PALO<span>RACING</span></h1>
   <div id="result"></div>
@@ -167,7 +174,7 @@ details{padding:12px 0 20px}
   </div>
   <div id="msg" role="status"></div>
   <button id="go">▶ PARTI</button>
-  <details><summary>Comandi</summary>Frecce o WASD: guida · Spazio: freno a mano · C: telecamera<br>M: automatico/manuale (Q marcia giù, E su) · R: torna in pista · Esc: menu<br>Telefono: ▲ gas, ▼ freno, ✋ freno a mano, ➖ ➕ marce</details>
+  <details><summary>Comandi</summary>Frecce o WASD: guida · Spazio: freno a mano · C: telecamera · P: pausa<br>M: automatico/manuale (Q marcia giù, E su) · R: torna in pista · Esc: menu<br>Telefono: ▲ gas, ▼ freno, ✋ freno a mano, ➖ ➕ marce</details>
 </div>
 <script src="three.min.js"></script>
 <script src="peerjs.min.js"></script>
@@ -1055,7 +1062,7 @@ function bang(power, pitch = 500) {
 }
 function updateSound(gas) {
   if (!audio) return;
-  const a = audio, t = a.ctx.currentTime, on = state !== 'menu' && me, set = (p, v, k = .04) => p.setTargetAtTime(v, t, k);
+  const a = audio, t = a.ctx.currentTime, on = state !== 'menu' && state !== 'pause' && me, set = (p, v, k = .04) => p.setTargetAtTime(v, t, k);
   if (!on) { for (const g of [a.engine, a.intake, a.wind, a.skid, a.kerb, a.other]) set(g.gain, 0); return; }
   const [cyl, tone] = VOICE[mode === 4 && !net ? 2 : carI], f = me.rpm / 60 * cyl / 2 * tone, speed = Math.abs(me.vx);
   for (const p of a.parts) set(p.o.frequency, f * p.mult, .025);
@@ -1238,11 +1245,18 @@ $('resume').onclick = () => {
   });
   timer = d.timer; cpMax = d.cpMax; resumeClock = d.clock;
 };
-// tornando nell'app si riparte col conto alla rovescia, non a tradimento
-document.addEventListener('visibilitychange', () => {
-  if (document.hidden) saveRace();
-  else if (!net && state === 'race' && !me.done) { resumeClock = clock; state = 'count'; clock = -3.5; }
-});
+// pausa solo da soli: online la gara degli altri va avanti
+function pause() {
+  if (net || me?.done || state !== 'race' && state !== 'count') return;
+  if (state === 'race') { saveRace(); resumeClock = clock; }
+  state = 'pause'; held.clear(); for (const k in keys) keys[k] = false;
+  $('pause').classList.remove('hide'); $('unpause').focus();
+}
+// si riparte col conto alla rovescia, non a tradimento
+function unpause() { $('pause').classList.add('hide'); $('unpause').blur(); state = 'count'; clock = -3.5; }
+$('unpause').onclick = unpause;
+$('toMenu').onclick = () => menu();
+document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 addEventListener('pagehide', saveRace);
 
 function start() {
@@ -1269,12 +1283,15 @@ function start() {
   trace = []; bestTrace = null; lapSeen = -1;
   $('hud').classList.toggle('tilt', !!tilt);
   $('hud').classList.toggle('stick', manual);
+  $('hud').classList.toggle('online', !!net);
+  $('pause').classList.add('hide');
   $('menu').classList.add('hide'); $('hud').classList.remove('hide');
   sound();
 }
 
 function menu(text = '') {
   state = 'menu';
+  $('pause').classList.add('hide');
   $('result').innerHTML = text;
   $('menu').classList.remove('hide'); $('hud').classList.add('hide');
   held.clear();
@@ -1330,6 +1347,8 @@ function finish() {
 
 function onKey(code) {
   if (state === 'menu') return;
+  if (code === 'KeyP') return state === 'pause' ? unpause() : pause();
+  if (state === 'pause' && code !== 'Escape') return;
   if (code === 'KeyC') camMode = (camMode + 1) % 3;
   if (code === 'KeyM') { manual = !manual; if (me.gear < 1) me.gear = 1; $('hud').classList.toggle('stick', manual); [...$('box').children].forEach((b, i) => b.classList.toggle('on', i === +manual)); }
   if (manual && code === 'KeyE' && me.gear < 6) { me.gear = me.gear < 1 ? me.gear + 2 : me.gear + 1; me.shift = .12; }
@@ -1361,7 +1380,7 @@ function near(e) {
 }
 const sync = () => { for (const b of $('touch').children) keys[b.dataset.k] = [...held.values()].includes(b.dataset.k); };
 addEventListener('pointerdown', e => {
-  if (state === 'menu' || e.pointerType === 'mouse' && !e.target.closest('#touch')) return;
+  if (state === 'menu' || state === 'pause' || e.pointerType === 'mouse' && !e.target.closest('#touch')) return;
   const dot = document.body.appendChild(document.createElement('i'));
   dot.className = 'dot'; dot.style.left = e.clientX + 'px'; dot.style.top = e.clientY + 'px';
   setTimeout(() => dot.remove(), 350);
@@ -1375,7 +1394,7 @@ addEventListener('pointermove', e => {
 });
 for (const type of ['pointerup', 'pointercancel']) addEventListener(type, e => { if (held.delete(e.pointerId)) sync(); });
 // niente zoom o menu di iOS mentre si guida
-for (const type of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(type, e => { if (!e.target.closest?.('#menu')) e.preventDefault(); }, {passive:false});
+for (const type of ['touchstart', 'touchmove', 'touchend']) document.addEventListener(type, e => { if (!e.target.closest?.('#menu, #pause')) e.preventDefault(); }, {passive:false});
 addEventListener('contextmenu', e => e.preventDefault());
 $('go').onclick = () => {
   $('go').blur();
@@ -1644,7 +1663,8 @@ function frame(now) {
     frames++; slowT += dt;
     if (slowT > 4) { if (frames / slowT < 35) { lowQuality = true; sun.castShadow = false; } frames = slowT = 0; }
   }
-  if (state !== 'menu') {
+  if (state === 'pause') render(0);
+  else if (state !== 'menu') {
     acc += dt;
     while (acc >= 1 / 120) { // passo fisso: stessa fisica su ogni schermo
       acc -= 1 / 120; clock += 1 / 120;
