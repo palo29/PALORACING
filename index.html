@@ -108,6 +108,8 @@ h2{color:#fff;text-align:left;border-left:4px solid #d5160c;padding-left:8px}
 #career .tables{display:flex;flex-wrap:wrap;gap:12px;text-align:left}#career .tables>div{flex:1;min-width:150px}
 #career ol{margin:0;padding-left:24px;font-size:12px}#career li b{float:right}#career li.me{color:#ffc400;font-weight:700}
 #career button:disabled{opacity:.45}
+#resume{display:block;width:100%;margin:0 0 10px;padding:14px;font-size:17px;font-weight:700;background:#ffc400;color:#111}
+#resume.hide{display:none}
 #cars .num{font-size:11px;margin-top:3px;opacity:.85}
 #tracks button{flex:1 1 30%;max-width:200px;padding:8px}
 #tracks svg{display:block;width:100%;height:52px;margin-top:4px}
@@ -146,6 +148,7 @@ details{padding:12px 0 20px}
 <div id="menu">
   <h1>PALO<span>RACING</span></h1>
   <div id="result"></div>
+  <button id="resume" class="hide"></button>
   <div id="grid">
   <section class="wide"><h2>Gioca con gli amici</h2>
     <div id="join" class="row"><button id="create">Crea stanza</button><input id="codein" maxlength="5" placeholder="CODICE" aria-label="Codice stanza" autocapitalize="characters" autocomplete="off"><button id="enter">Entra</button></div>
@@ -216,7 +219,7 @@ function choices(box, list, get, set) {
   const mark = () => [...el.children].forEach((b, i) => b.classList.toggle('on', i === get()));
   mark();
 }
-choices('mode', [{name:'Gara', desc:'3 giri, 9 avversari'}, {name:'Contro il tempo', desc:'da solo, 3 giri'}, {name:'Eliminazione', desc:'l\'ultimo esce'}, {name:'Checkpoint', desc:'corri prima che scada'}, {name:'🏆 Carriera', desc:'campionato stile Formula 1'}], () => mode, i => {
+choices('mode', [{name:'Gara', desc:'3 giri, 9 avversari'}, {name:'Contro il tempo', desc:'da solo, 3 giri'}, {name:'Eliminazione', desc:'l\'ultimo esce'}, {name:'Checkpoint', desc:'corri prima che scada'}, {name:'🏆 Carriera', desc:'8 Gran Premi'}], () => mode, i => {
   mode = i; $('opts').parentNode.classList.toggle('hide', i === 1 || i === 3);
   careerUI(); showroom();
 });
@@ -1164,6 +1167,7 @@ const ranked = pts => pts.map((p, i) => ({p, i})).sort((a, b) => b.p - a.p || a.
 const standing = () => 1 + career.pts.filter((p, i) => i < 9 && p > career.pts[9]).length;
 
 function careerUI() {
+  resumeUI();
   const on = mode === 4 && !net;
   $('careerbox').classList.toggle('hide', !on);
   for (const id of ['cars', 'tracks']) $(id).parentNode.classList.toggle('hide', on || id === 'tracks' && !!net && !net.host);
@@ -1197,8 +1201,49 @@ function careerUI() {
       saveCareer(); $('result').innerHTML = ''; careerUI(); showroom();
     });
   }
-  $('reset').onclick = () => { if (!confirm('Cancellare tutta la carriera?')) return; career = newCareer(); saveCareer(); careerUI(); showroom(); };
+  $('reset').onclick = () => { if (!confirm('Cancellare tutta la carriera?')) return; clearRace(); career = newCareer(); saveCareer(); careerUI(); showroom(); };
 }
+
+// ---- la gara in corso si salva da sola: se esci, la riprendi da dove eri
+let resumeClock = 0, saveT = 0;
+const carKey = c => c.isMe ? -1 : c.n;
+const clearRace = () => store('pr-race', '');
+function saveRace() {
+  if (net || state !== 'race' || me.done) return;
+  const plain = c => Object.fromEntries(Object.entries(c).filter(([, v]) => typeof v === 'number' || typeof v === 'boolean'));
+  store('pr-race', JSON.stringify({mode, trackI, carI, diff, aids, manual:+manual, tilt:+tilt, sens, clock, timer, cpMax,
+    gp:`${career.season}-${career.round}`, cars:cars.map(c => ({key:carKey(c), s:plain(c)}))}));
+}
+function savedRace() {
+  try {
+    const d = JSON.parse(localStorage.getItem('pr-race'));
+    return d && (d.mode !== 4 || d.gp === `${career.season}-${career.round}`) ? d : null;
+  } catch { return null; }
+}
+function resumeUI() {
+  const d = !net && savedRace();
+  $('resume').classList.toggle('hide', !d);
+  if (d) $('resume').textContent = `⏯ CONTINUA: ${d.mode === 4 ? 'carriera, ' : ''}${TRACKS[d.mode === 4 ? CALENDAR[career.round] : d.trackI].name}`;
+}
+$('resume').onclick = () => {
+  const d = savedRace();
+  if (!d) return resumeUI();
+  // rimette le scelte di quella gara, poi ogni auto dove stava
+  for (const [box, i] of [['mode', d.mode], ['cars', d.carI], ['tracks', d.trackI], ['opts', d.diff], ['aids', d.aids], ['box', d.manual], ['sens', d.sens], ['steer', d.tilt]]) $(box).children[i]?.click();
+  start();
+  cars = cars.filter(c => {
+    const old = d.cars.find(o => o.key === carKey(c));
+    if (old) Object.assign(c, old.s); else scene.remove(c.g); // eliminata prima di uscire
+    return old;
+  });
+  timer = d.timer; cpMax = d.cpMax; resumeClock = d.clock;
+};
+// tornando nell'app si riparte col conto alla rovescia, non a tradimento
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) saveRace();
+  else if (!net && state === 'race' && !me.done) { resumeClock = clock; state = 'count'; clock = -3.5; }
+});
+addEventListener('pagehide', saveRace);
 
 function start() {
   if (!net) mode = [...$('mode').children].findIndex(b => b.classList.contains('on'));
@@ -1220,7 +1265,7 @@ function start() {
   }
   const xs = path.map(p => p.x), zs = path.map(p => p.z), mid = a => (Math.min(...a) + Math.max(...a)) / 2;
   mapFit = {x0:mid(xs), z0:mid(zs), k:230 / Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...zs) - Math.min(...zs))};
-  state = 'count'; clock = -3.5; camSnap = true; cam.clearViewOffset();
+  state = 'count'; clock = -3.5; resumeClock = 0; camSnap = true; cam.clearViewOffset();
   trace = []; bestTrace = null; lapSeen = -1;
   $('hud').classList.toggle('tilt', !!tilt);
   $('hud').classList.toggle('stick', manual);
@@ -1245,14 +1290,15 @@ const title = text => `<b style="font-size:26px">${text}</b>`;
 const stored = k => { try { return +localStorage.getItem(k) || 0; } catch { return 0; } };
 const store = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
+const over = text => { clearRace(); menu(text); };
 // regole di eliminazione e checkpoint, controllate a ogni fotogramma
 function rules(dt) {
   if (mode === 2) {
     if ((timer -= dt) > 0) return;
     const last = ranking().pop(), pos = cars.length;
-    if (last === me) return menu(title(`Eliminato! ${pos}º su 10`));
+    if (last === me) return over(title(`Eliminato! ${pos}º su 10`));
     scene.remove(last.g); cars = cars.filter(c => c !== last);
-    if (cars.length === 1) return menu(title('🏆 Sei l\'ultimo rimasto: hai vinto!'));
+    if (cars.length === 1) return over(title('🏆 Sei l\'ultimo rimasto: hai vinto!'));
     timer = 20; say(`Un'auto fuori! Restate in ${cars.length}`);
   } else if (mode === 3) {
     timer -= dt;
@@ -1264,11 +1310,12 @@ function rules(dt) {
     if (timer > 0) return;
     const key = recKey() + '-c', isNew = cpMax > stored(key);
     if (isNew) store(key, cpMax);
-    menu(title('Tempo scaduto!') + `<br>Checkpoint presi: ${cpMax}${isNew ? ' · <b>RECORD!</b>' : ` · record ${stored(key)}`}`);
+    over(title('Tempo scaduto!') + `<br>Checkpoint presi: ${cpMax}${isNew ? ' · <b>RECORD!</b>' : ` · record ${stored(key)}`}`);
   }
 }
 
 function finish() {
+  if (!net) clearRace();
   const pos = rank(), old = record(), isNew = mode !== 4 && me.best && (!old || me.best < old);
   if (isNew) try { localStorage.setItem(recKey(), me.best); } catch {}
   if (net) { netSend(); net.results = true; menu(); return showResults(); }
@@ -1291,7 +1338,7 @@ function onKey(code) {
     me.shift = .1;
   }
   if (code === 'KeyR') { const p = path[me.i]; Object.assign(me, {x:p.x, z:p.z, h:p.h, vx:0, vy:0, r:0, lat:0, gear:1, roll:0, rollV:0, crash:0, ax:0, ay:0}); }
-  if (code === 'Escape') menu();
+  if (code === 'Escape') { saveRace(); menu(); }
 }
 addEventListener('keydown', e => {
   if (state === 'menu') return;
@@ -1601,12 +1648,13 @@ function frame(now) {
     acc += dt;
     while (acc >= 1 / 120) { // passo fisso: stessa fisica su ogni schermo
       acc -= 1 / 120; clock += 1 / 120;
-      if (state === 'count') { if (clock >= 0) { state = 'race'; clock = 0; } else continue; }
+      if (state === 'count') { if (clock >= 0) { state = 'race'; clock = resumeClock; resumeClock = 0; } else continue; }
       drive(me, 1 / 120, me.done ? {steer:0, gas:0, brake:1, hand:0} : inp);
       for (const c of cars) if (!c.isMe) (c.remote ? follow : ai)(c, 1 / 120);
       slipstream(); collide();
     }
     if (state === 'race') rules(dt);
+    if ((saveT += dt) > 2) { saveT = 0; saveRace(); }
     if (net && (netT += dt) > .05) { netT = 0; netSend(); }
     if (state !== 'menu') render(dt);
     const last = mode === 2 && rank() === cars.length;
@@ -1621,6 +1669,7 @@ function frame(now) {
 
 buildTrack(TRACKS[0]);
 showroom();
+careerUI();
 requestAnimationFrame(frame);
 navigator.serviceWorker?.register('sw.js');
 </script>
