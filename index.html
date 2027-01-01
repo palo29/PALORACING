@@ -104,6 +104,10 @@ h2{color:#fff;text-align:left;border-left:4px solid #d5160c;padding-left:8px}
 .bar{display:flex;align-items:center;gap:4px;font-size:9px;letter-spacing:.5px;justify-content:space-between}
 .bar i{width:55%;height:4px;background:#0008;border-radius:2px}
 .bar u{display:block;height:100%;background:#ffc400;border-radius:2px}
+#career{text-align:center}#career h3{margin:10px 0 6px;font-size:13px;text-transform:uppercase}
+#career .tables{display:flex;flex-wrap:wrap;gap:12px;text-align:left}#career .tables>div{flex:1;min-width:150px}
+#career ol{margin:0;padding-left:24px;font-size:12px}#career li b{float:right}#career li.me{color:#ffc400;font-weight:700}
+#career button:disabled{opacity:.45}
 #cars .num{font-size:11px;margin-top:3px;opacity:.85}
 #tracks button{flex:1 1 30%;max-width:200px;padding:8px}
 #tracks svg{display:block;width:100%;height:52px;margin-top:4px}
@@ -150,6 +154,7 @@ details{padding:12px 0 20px}
     <div class="row"><button id="sendgame">Manda il gioco a un amico</button></div>
   </section>
   <section class="wide"><h2>1. Modalità</h2><div class="row" id="mode"></div></section>
+  <section class="wide hide" id="careerbox"><h2>La tua carriera</h2><div id="career"></div></section>
   <section class="wide"><h2>2. Scegli la macchina</h2><div class="row" id="cars"></div></section>
   <section class="wide"><h2>3. Pista</h2><div class="row" id="tracks"></div></section>
   <section><h2>4. Avversari</h2><div class="row" id="opts"></div></section>
@@ -211,8 +216,9 @@ function choices(box, list, get, set) {
   const mark = () => [...el.children].forEach((b, i) => b.classList.toggle('on', i === get()));
   mark();
 }
-choices('mode', [{name:'Gara', desc:'3 giri, 9 avversari'}, {name:'Contro il tempo', desc:'da solo, 3 giri'}, {name:'Eliminazione', desc:'l\'ultimo esce'}, {name:'Checkpoint', desc:'corri prima che scada'}], () => mode, i => {
+choices('mode', [{name:'Gara', desc:'3 giri, 9 avversari'}, {name:'Contro il tempo', desc:'da solo, 3 giri'}, {name:'Eliminazione', desc:'l\'ultimo esce'}, {name:'Checkpoint', desc:'corri prima che scada'}, {name:'🏆 Carriera', desc:'campionato stile Formula 1'}], () => mode, i => {
   mode = i; $('opts').parentNode.classList.toggle('hide', i === 1 || i === 3);
+  careerUI(); showroom();
 });
 const bar = (label, v) => `<span class="bar">${label}<i><u style="width:${clamp(v, .08, 1) * 100}%"></u></i></span>`;
 CARS.forEach(c => c.extra = bar('VEL', (vmaxOf(c) - 35) / 60) + bar('ACC', (launch(c) - 4.5) / 9.5) + bar('ADERENZA', (c.mu - .9) / .95) +
@@ -1048,7 +1054,7 @@ function updateSound(gas) {
   if (!audio) return;
   const a = audio, t = a.ctx.currentTime, on = state !== 'menu' && me, set = (p, v, k = .04) => p.setTargetAtTime(v, t, k);
   if (!on) { for (const g of [a.engine, a.intake, a.wind, a.skid, a.kerb, a.other]) set(g.gain, 0); return; }
-  const [cyl, tone] = VOICE[carI], f = me.rpm / 60 * cyl / 2 * tone, speed = Math.abs(me.vx);
+  const [cyl, tone] = VOICE[mode === 4 && !net ? 2 : carI], f = me.rpm / 60 * cyl / 2 * tone, speed = Math.abs(me.vx);
   for (const p of a.parts) set(p.o.frequency, f * p.mult, .025);
   set(a.low.frequency, 250 + f * 3 + gas * 1800);
   set(a.engine.gain, me.shift > 0 ? .03 : .07 + gas * .11 + me.rpm / 90000, .03); // il cambio "stacca"
@@ -1087,7 +1093,7 @@ let show;
 function showroom() {
   for (const c of cars) c.g.visible = false;
   if (show) show.g.parent?.remove(show.g);
-  show = carMesh(CARS[carI].color, CARS[carI]);
+  show = mode === 4 && !net ? carMesh(TEAMS[career.team][1], CARS[2]) : carMesh(CARS[carI].color, CARS[carI]);
   const p = path[N - 12];
   show.g.position.set(p.x, 0, p.z); show.g.rotation.y = p.h;
   cockpit.visible = false;
@@ -1104,11 +1110,102 @@ function renderMenu(now) {
   renderer.render(scene, cam);
 }
 
+// ---- carriera: un campionato di monoposto, squadre e piloti inventati
+const TEAMS = [['Scuderia Palo', 0xd5160c], ['Argento GP', 0xcfd3d8], ['Papaya Corse', 0xf07a00], ['Verde Racing', 0x12804a], ['Blu Notte', 0x1b3fa0]];
+const FORCE = [1.06, 1.03, 1, .97, .94]; // quanto va la macchina di ogni squadra
+const DRIVERS = ['V. Rossetti', 'L. Hartmann', 'M. Verhoeven', 'C. Lemaire', 'F. Alvarado', 'O. Pearce', 'K. Tanaka', 'N. Brandt', 'G. Conti']; // dal più forte
+const CALENDAR = [7, 3, 2, 4, 1, 6, 0, 5], POINTS = [25, 18, 15, 12, 10, 8, 6, 4, 2, 1];
+const PARTS = [['Motore', 'più potenza e velocità'], ['Ali', 'più carico in curva'], ['Telaio', 'più aderenza']];
+const newCareer = () => ({season:1, round:0, team:4, up:[0, 0, 0], rd:0, titles:0, pts:Array(10).fill(0), tpts:Array(5).fill(0), best:10, over:false});
+let career = newCareer();
+try { const c = JSON.parse(localStorage.getItem('pr-career')); if (c && c.pts?.length === 10) career = c; } catch {}
+const saveCareer = () => store('pr-career', JSON.stringify(career));
+
+// i nove avversari riempiono i sedili liberi, dalla squadra migliore in giù; il pilota 9 sei tu
+const seats = () => {
+  const free = [0, 0, 1, 1, 2, 2, 3, 3, 4, 4];
+  free.splice(free.indexOf(career.team), 1);
+  return free;
+};
+const teamCar = (team, up = [0, 0, 0]) => {
+  const base = CARS[2], f = FORCE[team];
+  return {...base, hp:base.hp * f * (1 + .03 * up[0]), k:base.k * f * (1 + .012 * up[0]), df:base.df * f * (1 + .06 * up[1]), mu:base.mu * f * (1 + .012 * up[2])};
+};
+function careerGrid() {
+  trackI = CALENDAR[career.round]; buildTrack(TRACKS[trackI]);
+  // griglia: chi ha la macchina più forte tende a partire davanti
+  const teamOf = [...seats(), career.team];
+  const order = teamOf.map((t, d) => ({d, t, q:FORCE[t] - d * .002 + Math.random() * .05})).sort((a, b) => b.q - a.q);
+  cars = order.map(({d, t}, slot) => {
+    const mine = d === 9, c = newCar(teamCar(t, mine ? career.up : undefined), slot, mine, TEAMS[t][1]);
+    Object.assign(c, {n:d, driver:d});
+    if (mine) me = c;
+    return c;
+  });
+}
+function careerResult() {
+  const order = [...cars].sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || (b.lap * N + b.i) - (a.lap * N + a.i));
+  const teamOf = [...seats(), career.team], pos = order.indexOf(me) + 1;
+  order.forEach((c, i) => { career.pts[c.driver] += POINTS[i]; career.tpts[teamOf[c.driver]] += POINTS[i]; });
+  const gain = 4 + Math.round(POINTS[pos - 1] / 2);
+  career.rd += gain; career.round++;
+  let text = title(pos === 1 ? '🏆 Gran Premio vinto!' : `${pos}º al traguardo`) + `<br>+${POINTS[pos - 1]} punti · +${gain} gettoni sviluppo`;
+  if (career.round === CALENDAR.length) {
+    career.over = true;
+    career.best = standing();
+    if (career.best === 1) { career.titles++; text += '<br>' + title('👑 CAMPIONE DEL MONDO!'); }
+    else text += `<br>Campionato finito: sei ${career.best}º`;
+  }
+  saveCareer();
+  return text;
+}
+const ranked = pts => pts.map((p, i) => ({p, i})).sort((a, b) => b.p - a.p || a.i - b.i);
+// a pari punti passi davanti tu: prima della prima gara non sei "ultimo"
+const standing = () => 1 + career.pts.filter((p, i) => i < 9 && p > career.pts[9]).length;
+
+function careerUI() {
+  const on = mode === 4 && !net;
+  $('careerbox').classList.toggle('hide', !on);
+  for (const id of ['cars', 'tracks']) $(id).parentNode.classList.toggle('hide', on || id === 'tracks' && !!net && !net.host);
+  $('go').disabled = !!net && !net.host;
+  $('go').classList.toggle('hide', on && career.over); // a stagione finita si sceglie prima la squadra
+  if (!on) { if (!net) $('go').textContent = '▶ PARTI'; return; }
+  const box = $('career'), c = career, next = TRACKS[CALENDAR[c.round]];
+  $('go').textContent = `▶ CORRI: GP ${next?.name}`;
+  const table = (list, name, mine) => `<ol>${list.map(({p, i}) => `<li class="${mine(i) ? 'me' : ''}">${name(i)}<b>${p}</b></li>`).join('')}</ol>`;
+  box.innerHTML = `<p><b>Stagione ${c.season}</b> · ${c.over ? 'finita' : `gara ${c.round + 1} di ${CALENDAR.length}: ${next.name}, 2 giri`}<br>
+    Corri per <b>${TEAMS[c.team][0]}</b>${c.round ? ` · sei ${standing()}º` : ''}${c.titles ? ` · 👑 ${c.titles}` : ''}</p>
+    <h3>Sviluppa la macchina · ${c.rd} gettoni</h3><div class="row" id="parts"></div>
+    ${c.over ? '<h3>Scegli la squadra per la prossima stagione</h3>' : ''}<div class="row" id="offers"></div>
+    <div class="tables"><div><h3>Piloti</h3>${table(ranked(c.pts), i => i === 9 ? 'TU' : DRIVERS[i], i => i === 9)}</div>
+    <div><h3>Squadre</h3>${table(ranked(c.tpts), i => TEAMS[i][0], i => i === c.team)}</div></div>
+    <div class="row"><button id="reset">Ricomincia da capo</button></div>`;
+  const button = (row, html, onclick, disabled) => {
+    const b = document.createElement('button'); b.innerHTML = html; b.onclick = onclick; b.disabled = disabled; $(row).appendChild(b);
+  };
+  PARTS.forEach(([name, desc], i) => {
+    const level = c.up[i], cost = 10 + level * 4;
+    button('parts', `${name} ${'●'.repeat(level)}${'○'.repeat(5 - level)}<small>${level < 5 ? `${desc} · ${cost} gettoni` : 'al massimo'}</small>`,
+      () => { c.rd -= cost; c.up[i]++; saveCareer(); careerUI(); }, level >= 5 || c.rd < cost);
+  });
+  if (c.over) {
+    // più in alto finisci, più forti sono le squadre che ti cercano
+    const top = Math.min(c.team, c.best <= 2 ? 0 : c.best <= 4 ? 1 : c.best <= 6 ? 2 : c.best <= 8 ? 3 : 4);
+    for (let t = top; t <= c.team; t++) button('offers', `${t === c.team ? 'Resta in' : 'Passa a'} ${TEAMS[t][0]}<small>stagione ${c.season + 1}</small>`, () => {
+      // regole nuove: metà dello sviluppo va perso
+      Object.assign(c, {...newCareer(), season:c.season + 1, team:t, titles:c.titles, rd:c.rd, up:c.up.map(u => u >> 1)});
+      saveCareer(); $('result').innerHTML = ''; careerUI(); showroom();
+    });
+  }
+  $('reset').onclick = () => { if (!confirm('Cancellare tutta la carriera?')) return; career = newCareer(); saveCareer(); careerUI(); showroom(); };
+}
+
 function start() {
   if (!net) mode = [...$('mode').children].findIndex(b => b.classList.contains('on'));
-  buildTrack(TRACKS[trackI]);
+  if (mode !== 4 || net) buildTrack(TRACKS[trackI]);
   const colors = [0x12a63c, 0x7a1fa8, 0xe8e8e8, 0xe25a00, 0x151515, 0x0f4fd8, 0xf2a900, 0xd5160c, 0x35c5d9];
   if (net) { netGrid(); laps = LAPS; net.results = false; }
+  else if (mode === 4) { if (career.over) return; careerGrid(); laps = 2; }
   else {
   const solo = mode === 1 || mode === 3;
   // in eliminazione si parte a metà griglia, in gara per ultimi
@@ -1137,7 +1234,7 @@ function menu(text = '') {
   $('menu').classList.remove('hide'); $('hud').classList.add('hide');
   held.clear();
   for (const k in keys) keys[k] = false;
-  showroom();
+  showroom(); careerUI();
 }
 
 const rank = () => [...cars].sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || (b.lap * N + b.i) - (a.lap * N + a.i)).indexOf(me) + 1;
@@ -1172,9 +1269,10 @@ function rules(dt) {
 }
 
 function finish() {
-  const pos = rank(), old = record(), isNew = me.best && (!old || me.best < old);
+  const pos = rank(), old = record(), isNew = mode !== 4 && me.best && (!old || me.best < old);
   if (isNew) try { localStorage.setItem(recKey(), me.best); } catch {}
   if (net) { netSend(); net.results = true; menu(); return showResults(); }
+  if (mode === 4) return menu(careerResult());
   if (mode === 1) {
     const key = recKey() + '-t', best = stored(key), fast = !best || me.done < best;
     if (fast) store(key, me.done);
@@ -1260,6 +1358,7 @@ function lobby() {
   $('tracks').parentNode.classList.toggle('hide', inRoom && !net.host);
   $('go').disabled = inRoom && !net.host;
   $('go').textContent = !inRoom ? '▶ PARTI' : net.host ? '▶ PARTI TUTTI' : 'Aspetta: parte chi ha creato la stanza';
+  careerUI();
   if (!inRoom) return;
   $('code').textContent = net.code;
   $('who').textContent = net.players.map(p => `${p.id === net.id ? 'Tu' : 'Amico ' + (p.id + 1)}: ${CARS[p.car].name}`).join(' · ');
@@ -1437,12 +1536,13 @@ for (let i = 0; i < 15; i++) $('leds').appendChild(document.createElement('i'));
 const tele = $('tele').getContext('2d');
 
 const nameOf = c => c.isMe ? 'TU' : c.remote ? 'Amico ' + (c.id + 1) : 'Pilota ' + (c.n + 1);
+const who = c => !c.isMe && c.driver !== undefined ? DRIVERS[c.driver] : nameOf(c);
 function tower() {
   const order = [...cars].sort((a, b) => (a.done || 1e9) - (b.done || 1e9) || (b.lap * N + b.i) - (a.lap * N + a.i));
   const at = order.indexOf(me), from = clamp(at - 2, 0, Math.max(0, order.length - 5));
   return order.slice(from, from + 5).map((c, k) => {
     const gap = ((c.lap * N + c.i) - (me.lap * N + me.i)) * path.ds / Math.max(Math.abs(me.vx), 20);
-    return `<div class="${c.isMe ? 'me' : ''}"><b>${from + k + 1}</b>${nameOf(c)}<span>${c.isMe ? '' : (gap > 0 ? '+' : '') + gap.toFixed(1)}</span></div>`;
+    return `<div class="${c.isMe ? 'me' : ''}"><b>${from + k + 1}</b>${who(c)}<span>${c.isMe ? '' : (gap > 0 ? '+' : '') + gap.toFixed(1)}</span></div>`;
   }).join('');
 }
 
@@ -1452,12 +1552,13 @@ function hud() {
   if (me.lap !== lapSeen) { if (lapSeen >= 0 && me.last && me.last === me.best) bestTrace = trace; trace = []; lapSeen = me.lap; lastIdx = 0; }
   if (me.lap >= 0 && me.i >= lastIdx && me.i - lastIdx < 60) { for (let j = lastIdx; j <= me.i; j++) trace[j] = now; lastIdx = me.i; }
   const delta = bestTrace?.[me.i] !== undefined && me.lap >= 0 ? now - bestTrace[me.i] : null;
-  const lapsTxt = `GIRO ${clamp(me.lap + 1, 1, LAPS)}/${LAPS}`;
+  const total = mode === 4 ? 2 : LAPS, lapsTxt = `GIRO ${clamp(me.lap + 1, 1, total)}/${total}`;
   const head = [
     `${lapsTxt} · POS ${rank()}/${cars.length}`,
     `${lapsTxt} · TOTALE ${fmt(Math.max(0, clock))}`,
     `ELIMINAZIONE TRA ${Math.ceil(timer)}s`,
-    `<em class="${timer < 5 ? 'bad' : ''}">⏱ ${Math.max(0, timer).toFixed(1)}</em> · CHECKPOINT ${cpMax}`
+    `<em class="${timer < 5 ? 'bad' : ''}">⏱ ${Math.max(0, timer).toFixed(1)}</em> · CHECKPOINT ${cpMax}`,
+    `${lapsTxt} · POS ${rank()}/${cars.length}`
   ][mode];
   $('timing').innerHTML = `<small>${head}</small><div class="t">${fmt(now)}</div>` +
     (delta === null ? '' : `<div class="d ${delta > 0 ? 'bad' : 'good'}">${delta > 0 ? '+' : ''}${delta.toFixed(2)}</div>`) +
